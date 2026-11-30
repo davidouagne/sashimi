@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.4](https://github.com/davidouagne/sashimi/compare/v1.0.3...v1.0.4) (2026-11-30)
+
+
+### Dependencies
+
+* Bump io.quarkus from 4.0.0 to 4.0.1 in the quarkus group ([19c8dff](https://github.com/davidouagne/sashimi/commit/19c8dff20c4840a3e7c84842e9e6637dd78b56b6))
+* Bump io.quarkus.platform:quarkus-bom from 3.40.1.2 to 4.0.1 ([ab39887](https://github.com/davidouagne/sashimi/commit/ab3988735c8716eebf131e77372a8d505c4cb4ee))
+
 ## [1.0.3](https://github.com/davidouagne/sashimi/compare/v1.0.2...v1.0.3) (2026-11-23)
 
 
