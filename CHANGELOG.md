@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.5](https://github.com/davidouagne/sashimi/compare/v1.0.4...v1.0.5) (2026-12-07)
+
+
+### Dependencies
+
+* Bump the gradle-minor-patch group with 2 updates ([b9ae62a](https://github.com/davidouagne/sashimi/commit/b9ae62a355e14f2209d17841d8f4640a17cd832d))
+* pin Kotlin to 2.4.21 until CodeQL supports Kotlin 2.5 ([1fcfad7](https://github.com/davidouagne/sashimi/commit/1fcfad72efcd6782c3f875713847fbdda204ac28))
+
 ## [1.0.4](https://github.com/davidouagne/sashimi/compare/v1.0.3...v1.0.4) (2026-11-30)
 
 
