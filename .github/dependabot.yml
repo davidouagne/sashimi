@@ -19,6 +19,14 @@ updates:
     # are left out of every group: they arrive as individual PRs, reviewed by
     # a human (ADR-0003 §4). Gradle has no dev/prod dependency-type, hence
     # name patterns.
+    # CodeQL's Kotlin extractor only supports Kotlin < 2.4.30 (CodeQL 2.27.6);
+    # a newer Kotlin makes the CodeQL java-kotlin analysis fail. Remove this
+    # once CodeQL supports Kotlin 2.5.
+    ignore:
+      - dependency-name: "jvm"
+        versions: [">=2.4.30"]
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">=2.4.30"]
     groups:
       quarkus:
         patterns: ["io.quarkus*"]
