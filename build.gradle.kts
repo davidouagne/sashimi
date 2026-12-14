@@ -15,7 +15,7 @@ repositories {
 }
 
 val quarkusVersion = "4.0.1"
-val hapiVersion = "9.0.0"
+val hapiVersion = "9.0.1"
 val jooqVersion = "3.21.10"
 
 dependencies {
