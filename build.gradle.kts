@@ -1,7 +1,7 @@
 
 plugins {
     kotlin("jvm") version "2.4.21"
-    id("io.quarkus") version "4.0.1"
+    id("io.quarkus") version "4.0.2"
     id("org.jlleitschuh.gradle.ktlint") version "15.0.1"
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
     jacoco
@@ -14,7 +14,7 @@ repositories {
     mavenCentral()
 }
 
-val quarkusVersion = "4.0.1"
+val quarkusVersion = "4.0.2"
 val hapiVersion = "9.0.1"
 val jooqVersion = "3.21.10"
 
