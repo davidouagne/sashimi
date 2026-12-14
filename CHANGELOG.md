@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.5](https://github.com/davidouagne/sashimi/compare/v1.0.4...v1.0.5) (2026-12-14)
+
+
+### Dependencies
+
+* Bump gradle-wrapper ([a1479a7](https://github.com/davidouagne/sashimi/commit/a1479a7497e84e3da79c43fb64f05d862fcb8701))
+* Bump org.jlleitschuh.gradle.ktlint from 14.2.0 to 15.0.1 ([0dc99ec](https://github.com/davidouagne/sashimi/commit/0dc99ec93e68e61a798a92e3d798eef99202c938))
+* Bump the gradle-minor-patch group with 2 updates ([b9ae62a](https://github.com/davidouagne/sashimi/commit/b9ae62a355e14f2209d17841d8f4640a17cd832d))
+* Bump the hapi-fhir group with 2 updates ([1ce8233](https://github.com/davidouagne/sashimi/commit/1ce8233c7700fcf1c5dadb325ba5a69dcdf341b1))
+* Bump the quarkus group across 1 directory with 2 updates ([e994419](https://github.com/davidouagne/sashimi/commit/e9944194a53e2b8590a811d10e4a890c2dc3e9db))
+* pin Kotlin to 2.4.21 until CodeQL supports Kotlin 2.5 ([1fcfad7](https://github.com/davidouagne/sashimi/commit/1fcfad72efcd6782c3f875713847fbdda204ac28))
+
 ## [1.0.4](https://github.com/davidouagne/sashimi/compare/v1.0.3...v1.0.4) (2026-11-30)
 
 
