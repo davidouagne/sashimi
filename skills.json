@@ -1,0 +1,5 @@
+{
+  "repository": "https://github.com/mattpocock/skills.git",
+  "plugin": "mattpocock-skills",
+  "exclude": ["setup-matt-pocock-skills"]
+}
