@@ -193,9 +193,7 @@
 	  "Bash(awk *)",
       "PowerShell(awk *)",
 	  "Bash(node *)",
-      "PowerShell(node *)",
-	  "Bash(sh scripts/agent-worktree.sh *)",
-	  "PowerShell(sh scripts/agent-worktree.sh *)"
+      "PowerShell(node *)"
     ],
     "ask": [
 	  "Bash(gh pr close*)",
