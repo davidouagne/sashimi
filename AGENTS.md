@@ -4,12 +4,12 @@ Edit this file, not `CLAUDE.md` or `GEMINI.md`: they only import it.
 
 ## Commit policy
 
-Follow [ADR-0002](docs/adr/0002-commit-policy.md) for every commit.
+Use Conventional Commits for every commit ([ADR-0002](docs/adr/0002-commit-policy.md)). Keep the full `type(scope): subject` header within 72 characters, with no trailing period. The scope is optional.
 
-- Use Conventional Commits (`type(scope): subject`, scope optional). Choose `feat`, `fix`, `test`, `docs`, `chore`, `build`, or `deps`.
-- Limit the entire header to 72 characters and omit the trailing period.
+- Only `feat`, `fix` (including security fixes) and `deps` (bundled dependency updates) trigger a release.
+- Other types are `test`, `docs`, `build` and `chore`. Use `build` or `chore` for CI changes and `chore` for refactors.
 - Use `git commit -s` to add the required DCO `Signed-off-by` trailer to every commit.
-- Rebase your branch onto `main` to update it. Use only **Rebase and merge** for PRs.
+- Keep a clean history without merge commits. Rebase your branch onto `main`. Never merge `main` into it. PRs land on `main` only via **Rebase and merge**.
 
 ## Skills
 
