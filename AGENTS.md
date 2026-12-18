@@ -4,7 +4,7 @@ Edit this file, not `CLAUDE.md` or `GEMINI.md`: they only import it.
 
 ## Git safety
 
-Create each PR branch from `main`. Leave PR merges to maintainers.
+Create a branch from `main` and leave PR merges to maintainers.
 
 - Never force-push, including with `--force-with-lease`. After the first push, make changes in new commits.
 - Never push directly to `main`.
@@ -18,11 +18,13 @@ Use Conventional Commits for every commit ([ADR-0002](docs/adr/0002-commit-polic
 - Other types are `test`, `docs`, `build` and `chore`. Use `build` or `chore` for CI changes and `chore` for refactors.
 - Use `git commit -s` to add the required DCO `Signed-off-by` trailer to every commit.
 - Keep a clean history without merge commits. Never merge `main` into your branch. PRs land on `main` only via **Rebase and merge**.
-- Before the first push, rebase onto your branch's base (`main` or the designated integration branch) if needed. If a published branch needs a rebase, stop and ask a maintainer to handle it.
+- Before the first push, rebase onto `main` if needed. If a published branch needs a rebase, stop and ask a maintainer to handle it.
 
 ## Working in parallel
 
-Before editing, run `git status --short` and agree on who owns shared files. Give each parallel ticket its own branch and [worktree](docs/agents/worktrees.md). When several tickets share one PR, branch each ticket from that PR's integration branch. At handover, list the branch, affected files, checks run and remaining dependencies.
+For parallel tickets or a shared spec, follow the [worktree guide](docs/agents/worktrees.md). Give each ticket its own branch and worktree.
+
+Before editing, run `git status --short` and agree on who owns shared files. At handover, list the branch, affected files, checks run and remaining dependencies.
 
 ## Before pushing
 
