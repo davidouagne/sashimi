@@ -2,6 +2,14 @@
 
 Edit this file, not `CLAUDE.md` or `GEMINI.md`: they only import it.
 
+## Git safety
+
+Push to a dedicated branch and leave PR merges to maintainers.
+
+- Never force-push, including with `--force-with-lease`.
+- Never push directly to `main`.
+- Never merge a pull request.
+
 ## Commit policy
 
 Use Conventional Commits for every commit ([ADR-0002](docs/adr/0002-commit-policy.md)). Keep the full `type(scope): subject` header within 72 characters, with no trailing period. The scope is optional.
