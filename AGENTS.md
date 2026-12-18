@@ -2,6 +2,15 @@
 
 Edit this file, not `CLAUDE.md` or `GEMINI.md`: they only import it.
 
+## Commit policy
+
+Follow [ADR-0002](docs/adr/0002-commit-policy.md) for every commit.
+
+- Use Conventional Commits (`type(scope): subject`, scope optional). Choose `feat`, `fix`, `test`, `docs`, `chore`, `build`, or `deps`.
+- Limit the entire header to 72 characters and omit the trailing period.
+- Use `git commit -s` to add the required DCO `Signed-off-by` trailer to every commit.
+- Rebase your branch onto `main` to update it. Use only **Rebase and merge** for PRs.
+
 ## Skills
 
 The skills in [.agents/skills/](.agents/skills/) are shared by every agent. If your tool does not discover them, open `.agents/skills/<name>/SKILL.md` when a skill is requested and resolve its supporting files from that folder. The skills are written for Claude Code; read them this way:
