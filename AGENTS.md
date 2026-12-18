@@ -11,6 +11,8 @@ Use Conventional Commits for every commit ([ADR-0002](docs/adr/0002-commit-polic
 - Use `git commit -s` to add the required DCO `Signed-off-by` trailer to every commit.
 - Keep a clean history without merge commits. Rebase your branch onto `main`. Never merge `main` into it. PRs land on `main` only via **Rebase and merge**.
 
+Before pushing, run the [required local checks](CONTRIBUTING.md#opening-a-pull-request).
+
 ## Skills
 
 The skills in [.agents/skills/](.agents/skills/) are shared by every agent. If your tool does not discover them, open `.agents/skills/<name>/SKILL.md` when a skill is requested and resolve its supporting files from that folder. The skills are written for Claude Code; read them this way:
