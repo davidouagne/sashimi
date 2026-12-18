@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -50,6 +51,64 @@ class Upstream:
         if tag:
             self.git("tag", "-a", "-m", "release", f"v{version}" if tag == "release" else tag)
         return self.git("rev-parse", "HEAD")
+
+
+class LocalShortcutsTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.script = self.root / "scripts/sync-skills.py"
+        self.script.parent.mkdir()
+        self.script.write_bytes(SCRIPT.read_bytes())
+        (self.root / "skills.json").write_bytes(b"{}")
+        (self.root / "skills-lock.json").write_bytes(b'{"files": {}}')
+        self.source = self.root / ".agents/skills/kotlin-new/SKILL.md"
+        self.shortcut = self.root / ".claude/skills/kotlin-new/SKILL.md"
+        for path in (self.source, self.shortcut):
+            path.parent.mkdir(parents=True)
+
+    def check(self):
+        return subprocess.run([sys.executable, self.script, "--check"], capture_output=True, text=True)
+
+    def test_missing_shortcut(self):
+        self.source.write_bytes(b"---\nname: kotlin-new\n---\n")
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing shortcut: .claude/skills/kotlin-new/SKILL.md", result.stderr)
+
+    def test_identical_invalid_headers_fail(self):
+        for content, reason in [(b"Body only", "Missing"), (b"---\nname: new", "Unterminated"),
+                                (b"---\n---\n", "Empty")]:
+            with self.subTest(content=content):
+                self.source.write_bytes(content)
+                self.shortcut.write_bytes(content)
+                result = self.check()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{reason} front matter", result.stderr)
+                self.assertIn(".agents/skills/kotlin-new/SKILL.md", result.stderr)
+
+    def test_orphan_shortcut(self):
+        orphan = self.root / ".claude/skills/quarkus-new/SKILL.md"
+        orphan.parent.mkdir()
+        orphan.write_bytes(b"---\nname: quarkus-new\n---\n")
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Orphan shortcut: .claude/skills/quarkus-new/SKILL.md", result.stderr)
+
+    def test_compares_all_metadata_but_ignores_bodies_and_line_endings(self):
+        header = b"---\nname: kotlin-new\nextra: true\n---\n"
+        self.source.write_bytes(header + b"Instructions")
+        self.shortcut.write_bytes(header.replace(b"\n", b"\r\n") + b"Pointer")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        changed = header.replace(b"true", b"false")
+        self.shortcut.write_bytes(changed)
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(".agents/skills/kotlin-new/SKILL.md", result.stderr)
+        self.assertIn(".claude/skills/kotlin-new/SKILL.md", result.stderr)
+        self.assertEqual(self.shortcut.read_bytes(), changed)
 
 
 class SyncSkillsTest(unittest.TestCase):

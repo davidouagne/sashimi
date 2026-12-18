@@ -167,8 +167,41 @@ def sync(root, update=None, mirror=None):
     return f"{config['plugin']} {version} at {sha}, {len(pending)} files changed"
 
 
+def check_local_shortcuts(root):
+    names = {
+        path.parent.name
+        for tree in (".agents/skills", ".claude/skills")
+        for path in (root / tree).glob("*/SKILL.md")
+        if path.parent.name.startswith(("kotlin-", "quarkus-"))
+    }
+    for name in sorted(names):
+        source = f".agents/skills/{name}/SKILL.md"
+        shortcut = f".claude/skills/{name}/SKILL.md"
+        if not (root / source).is_file():
+            raise SyncError(f"Orphan shortcut: {shortcut} (missing {source})")
+        if not (root / shortcut).is_file():
+            raise SyncError(f"Missing shortcut: {shortcut} for {source}")
+        if local_header(root, source) != local_header(root, shortcut):
+            raise SyncError(f"Front matter differs: {source} and {shortcut}")
+    return len(names)
+
+
+def local_header(root, key):
+    with (root / key).open(encoding="utf-8-sig") as skill:
+        if skill.readline() != "---\n":
+            raise SyncError(f"Missing front matter: {key}")
+        lines = []
+        for line in skill:
+            if line.rstrip("\n") == "---":
+                if not any(part.strip() for part in lines):
+                    raise SyncError(f"Empty front matter: {key}")
+                return lines
+            lines.append(line)
+    raise SyncError(f"Unterminated front matter: {key}")
+
+
 def check(root):
-    """Compare the managed files with the lock, offline."""
+    """Check managed files and local shortcuts offline."""
     config = read_json(root / "skills.json", "Missing skills.json")
     locked = read_json(root / LOCK, f"Missing {LOCK}")
     if sorted(config.get("exclude", [])) != locked.get("exclude", []):
@@ -185,7 +218,8 @@ def check(root):
             "Managed skill files differ from the lock. Restore them with scripts/sync-skills.py, "
             "or change them upstream:\n  " + "\n  ".join(drift)
         )
-    return f"{len(locked['files'])} managed files match {LOCK}"
+    count = check_local_shortcuts(root)
+    return f"{len(locked['files'])} managed files match {LOCK}. Checked {count} local shortcuts."
 
 
 def main(argv=None):
@@ -193,7 +227,7 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--update", nargs="?", const="", metavar="REF",
                       help="Move the lock to the latest vX.Y.Z release, or to REF")
-    mode.add_argument("--check", action="store_true", help="Compare managed files with the lock, offline")
+    mode.add_argument("--check", action="store_true", help="Check managed files and local shortcuts offline")
     parser.add_argument("--mirror", help="Fetch from a local Git mirror instead of the configured repository")
     args = parser.parse_args(argv)
     try:
