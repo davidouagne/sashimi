@@ -126,9 +126,7 @@ jobs:
           test -s "$(ls "$out"/*.fsh | head -1)"
 
   skills:
-    # scripts/sync-skills.py manages .agents/skills, .claude/skills and
-    # skills-lock.json: a hand edit fails here, on the PR, not at the next
-    # weekly sync-skills.yml run. Offline: reads only the lock.
+    # Offline checks cover locked files and hand-written local shortcuts.
     name: skills
     runs-on: ubuntu-latest
     permissions:
@@ -139,7 +137,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Managed skill files match the lock
+      - name: Check managed skill files and local shortcuts
         run: python3 scripts/sync-skills.py --check
 
       - name: Sync script tests
