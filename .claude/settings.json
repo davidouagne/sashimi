@@ -160,14 +160,6 @@
       "PowerShell(git --no-pager branch)",
       "Bash(git --no-pager branch *)",
       "PowerShell(git --no-pager branch *)",
-	  "Bash(npm run *)",
-	  "Bash(npm test)",
-	  "Bash(npm ci)",
-	  "Bash(npx tsc *)",
-	  "Bash(npx mocha *)",
-	  "Bash(npx prettier *)",
-	  "Bash(npx eslint *)",
-	  "Bash(npx c8 *)",
 	  "Bash(gh issue view *)",
 	  "Bash(gh pr view *)",
 	  "Bash(gh pr checks *)",
@@ -192,12 +184,6 @@
 	  "Bash(git rebase feat/*)",
 	  "Bash(gh pr ready *)",
 	  "mcp__playwright__*",
-	  "PowerShell(npm run *)",
-	  "PowerShell(npm test)",
-	  "PowerShell(npx tsc *)",
-	  "PowerShell(npx mocha *)",
-	  "PowerShell(npx prettier *)",
-	  "PowerShell(npx eslint *)",
 	  "PowerShell(mvn test *)",
 	  "PowerShell(mvn verify*)",
 	  "PowerShell(gh issue view *)",
@@ -212,11 +198,6 @@
 	  "PowerShell(sh scripts/agent-worktree.sh *)"
     ],
     "ask": [
-	  "Bash(npm install*)",
-	  "Bash(npm i *)",
-	  "Bash(npm uninstall*)",
-	  "Bash(npm update*)",
-	  "Bash(npm publish*)",
 	  "Bash(gh pr close*)",
 	  "Bash(gh issue edit*)",
 	  "Bash(gh issue close*)",
@@ -226,11 +207,6 @@
 	  "Bash(gh workflow*)",
 	  "Bash(gh api *)",
 	  "Bash(git rebase -i*)",
-	  "PowerShell(npm install*)",
-	  "PowerShell(npm i *)",
-	  "PowerShell(npm uninstall*)",
-	  "PowerShell(npm update*)",
-	  "PowerShell(npm publish*)",
 	  "PowerShell(gh pr close*)",
 	  "PowerShell(gh issue edit*)",
 	  "PowerShell(gh issue close*)",
@@ -312,8 +288,6 @@
       "PowerShell(cp *)",
       "Bash(mkdir *)",
       "PowerShell(mkdir *)",
-      "Bash(sushi*)",
-      "PowerShell(sushi*)",
       "Bash(java -jar *)",
       "PowerShell(java -jar *)",
       "Bash(py *)",
@@ -511,17 +485,5 @@
       "mcp__github__delete_repository",
       "mcp__github__fork_repository"
     ]
-  },
-  "extraKnownMarketplaces": {
-    "mattpocock": {
-      "source": {
-        "source": "git",
-        "url": "https://github.com/mattpocock/skills.git"
-      },
-      "autoUpdate": true
-    }
-  },
-  "enabledPlugins": {
-    "mattpocock-skills@mattpocock": true
   }
 }
