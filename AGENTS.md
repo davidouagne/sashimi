@@ -4,9 +4,9 @@ Edit this file, not `CLAUDE.md` or `GEMINI.md`: they only import it.
 
 ## Git safety
 
-Push to a dedicated branch and leave PR merges to maintainers.
+Create a branch from `main` and leave PR merges to maintainers.
 
-- Never force-push, including with `--force-with-lease`.
+- Never force-push, including with `--force-with-lease`. After the first push, make changes in new commits.
 - Never push directly to `main`.
 - Never merge a pull request.
 
@@ -17,7 +17,8 @@ Use Conventional Commits for every commit ([ADR-0002](docs/adr/0002-commit-polic
 - Only `feat`, `fix` (including security fixes) and `deps` (bundled dependency updates) trigger a release.
 - Other types are `test`, `docs`, `build` and `chore`. Use `build` or `chore` for CI changes and `chore` for refactors.
 - Use `git commit -s` to add the required DCO `Signed-off-by` trailer to every commit.
-- Keep a clean history without merge commits. Rebase your branch onto `main`. Never merge `main` into it. PRs land on `main` only via **Rebase and merge**.
+- Keep a clean history without merge commits. Never merge `main` into your branch. PRs land on `main` only via **Rebase and merge**.
+- Before the first push, rebase onto `main` if needed. If a published branch needs a rebase, stop and ask a maintainer to handle it.
 
 ## Before pushing
 
