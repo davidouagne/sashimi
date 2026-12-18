@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import io
 import json
+from itertools import zip_longest
 from pathlib import Path
 import re
 import subprocess
@@ -15,6 +16,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = "skills-lock.json"
+LOCAL_PREFIXES = ("kotlin-", "quarkus-")
 LICENSE = ".agents/LICENSE-mattpocock"
 RELEASE_TAG = re.compile(r"refs/tags/v(\d+)\.(\d+)\.(\d+)")
 MANAGED_PATH = re.compile(r"\.agents/LICENSE-mattpocock|\.(agents|claude)/skills/[\w-]+/[\w./-]+")
@@ -167,41 +169,61 @@ def sync(root, update=None, mirror=None):
     return f"{config['plugin']} {version} at {sha}, {len(pending)} files changed"
 
 
-def check_local_shortcuts(root):
-    names = {
-        path.parent.name
-        for tree in (".agents/skills", ".claude/skills")
-        for path in (root / tree).glob("*/SKILL.md")
-        if path.parent.name.startswith(("kotlin-", "quarkus-"))
-    }
-    for name in sorted(names):
-        source = f".agents/skills/{name}/SKILL.md"
-        shortcut = f".claude/skills/{name}/SKILL.md"
-        if not (root / source).is_file():
-            raise SyncError(f"Orphan shortcut: {shortcut} (missing {source})")
-        if not (root / shortcut).is_file():
-            raise SyncError(f"Missing shortcut: {shortcut} for {source}")
-        if local_header(root, source) != local_header(root, shortcut):
-            raise SyncError(f"Front matter differs: {source} and {shortcut}")
-    return len(names)
-
-
-def local_header(root, key):
-    with (root / key).open(encoding="utf-8-sig") as skill:
+def front_matter(root, path):
+    """Read the lines between exact delimiters, normalizing BOM and line endings."""
+    with (root / path).open(encoding="utf-8-sig") as skill:
         if skill.readline() != "---\n":
-            raise SyncError(f"Missing front matter: {key}")
+            raise SyncError(f"Missing front matter: {path}")
         lines = []
         for line in skill:
             if line.rstrip("\n") == "---":
                 if not any(part.strip() for part in lines):
-                    raise SyncError(f"Empty front matter: {key}")
+                    raise SyncError(f"Empty front matter: {path}")
                 return lines
             lines.append(line)
-    raise SyncError(f"Unterminated front matter: {key}")
+    raise SyncError(f"Unterminated front matter: {path}")
 
 
-def check(root):
-    """Check managed files and local shortcuts offline."""
+def check_local_shortcuts(root):
+    """Report all incomplete or divergent local pairs, including empty directories."""
+    names = {
+        path.name
+        for tree in (".agents/skills", ".claude/skills")
+        for path in (root / tree).glob("*")
+        if path.name.startswith(LOCAL_PREFIXES) and path.is_dir()
+    }
+    errors = []
+    for name in sorted(names):
+        source = f".agents/skills/{name}/SKILL.md"
+        shortcut = f".claude/skills/{name}/SKILL.md"
+        if not (root / source).is_file():
+            if (root / shortcut).is_file():
+                errors.append(f"Orphan shortcut: {shortcut} (missing {source})")
+            else:
+                errors.append(f"Missing both files: {source} and {shortcut}")
+            continue
+        if not (root / shortcut).is_file():
+            errors.append(f"Missing shortcut: {shortcut} for {source}")
+            continue
+
+        blocks = []
+        for path in (source, shortcut):
+            try:
+                blocks.append(front_matter(root, path))
+            except SyncError as error:
+                errors.append(str(error))
+        if len(blocks) == 2:
+            for number, (left, right) in enumerate(zip_longest(*blocks), start=2):
+                if left != right:
+                    errors.append(f"Front matter differs: {source}:{number} and {shortcut}:{number}")
+                    break
+    if errors:
+        raise SyncError("\n".join(errors))
+    return len(names)
+
+
+def check_managed_files(root):
+    """Compare managed files against the lock without contacting the upstream."""
     config = read_json(root / "skills.json", "Missing skills.json")
     locked = read_json(root / LOCK, f"Missing {LOCK}")
     if sorted(config.get("exclude", [])) != locked.get("exclude", []):
@@ -218,8 +240,23 @@ def check(root):
             "Managed skill files differ from the lock. Restore them with scripts/sync-skills.py, "
             "or change them upstream:\n  " + "\n  ".join(drift)
         )
-    count = check_local_shortcuts(root)
-    return f"{len(locked['files'])} managed files match {LOCK}. Checked {count} local shortcuts."
+    return len(locked["files"])
+
+
+def check(root):
+    """Run both offline checks even when one reports drift."""
+    errors = []
+    try:
+        managed = check_managed_files(root)
+    except (SyncError, json.JSONDecodeError) as error:
+        errors.append(str(error))
+    try:
+        local = check_local_shortcuts(root)
+    except SyncError as error:
+        errors.append(str(error))
+    if errors:
+        raise SyncError("\n".join(errors))
+    return f"{managed} managed files match {LOCK}. Checked {local} local shortcuts."
 
 
 def main(argv=None):

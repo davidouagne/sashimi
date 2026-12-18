@@ -19,7 +19,9 @@ The script refuses to overwrite a managed file you edited, or to put a file wher
 
 Edit `kotlin-*` and `quarkus-*` skills in `.agents/skills/<name>/SKILL.md`. Copy the complete front matter, including both `---` lines, into the matching `.claude/skills/<name>/SKILL.md` shortcut. Keep the shortcut body pointing to the skill.
 
-`--check` discovers local skills and shortcuts in both trees. It compares the front matter as text, ignoring line endings and Markdown bodies. If a pair is incomplete, restore the missing file or remove the orphan shortcut when retiring a skill. Fix missing, empty or unterminated headers before copying them. Run `python scripts/sync-skills.py --check` again to verify the repair. The check writes nothing and these local files stay outside the lock.
+Each `---` delimiter must occupy its own line without surrounding spaces. The offline check compares front matter as text, ignoring a leading UTF-8 BOM, line endings and Markdown bodies. It scans both trees without writing files or adding local skills to the lock.
+
+Restore incomplete pairs by hand, or remove both directories when retiring a skill. Run `python scripts/sync-skills.py --check` to verify the repair.
 
 ## Excluded skills
 
