@@ -6,7 +6,7 @@ The skills in `.agents/skills/` come from the upstream plugin that [skills.json]
 
 | Command | Effect | Network |
 | --- | --- | --- |
-| `python scripts/sync-skills.py --check` | Compares the managed files with the lock. CI runs it on every PR. | No |
+| `python scripts/sync-skills.py --check` | Checks managed files against the lock and local shortcuts against their skills. CI runs it on every PR. | No |
 | `python scripts/sync-skills.py` | Restores missing managed files from the locked revision. | Yes |
 | `python scripts/sync-skills.py --update` | Moves the lock to the latest upstream release (highest `vX.Y.Z` tag). Never moves it back: a lock at or past that version is kept. | Yes |
 | `python scripts/sync-skills.py --update <ref>` | Rewrites the lock at `<ref>`: the locked commit after changing `exclude`, or an unreleased upstream fix you need now. | Yes |
@@ -17,7 +17,9 @@ The script refuses to overwrite a managed file you edited, or to put a file wher
 
 ## Local skills
 
-The `kotlin-*` and `quarkus-*` skills in `.agents/skills/` have no synced upstream: the script does not manage them, and you edit them in place. Each has a hand-written shortcut in `.claude/skills/<name>/SKILL.md` that repeats its front matter. When you change a skill's `name` or `description`, change its shortcut too.
+Edit `kotlin-*` and `quarkus-*` skills in `.agents/skills/<name>/SKILL.md`. Copy the complete front matter, including both `---` lines, into the matching `.claude/skills/<name>/SKILL.md` shortcut. Keep the shortcut body pointing to the skill.
+
+`--check` discovers local skills and shortcuts in both trees. It compares the front matter as text, ignoring line endings and Markdown bodies. If a pair is incomplete, restore the missing file or remove the orphan shortcut when retiring a skill. Fix missing, empty or unterminated headers before copying them. Run `python scripts/sync-skills.py --check` again to verify the repair. The check writes nothing and these local files stay outside the lock.
 
 ## Excluded skills
 
