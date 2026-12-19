@@ -23,7 +23,7 @@ When wrapped, the children present are the union of whichever facts apply — ev
 | Numeric scale | `.scale` | `integer` | Only if `scale > 0` |
 | Foreign Key *N* | `.fkN.reference` + `.fkN.targetColumn` | `Reference(Target)` + `string` | Once per distinct FK the column participates in, always indexed from `fk1` |
 
-The wrapper's own cardinality is the column's original min/max; `.value`, when present, inherits that same min/max (see `code`/`stornoDatum`/`relativefallnr` below — all `0..1` wrapper *and* `0..1` `.value`); `.isPrimaryKey`/`.uniqueKeyName`/`.precision`/`.fkN.*` are always `1..1` when present, `.scale` is `0..1` when present. `^maxLength` and the column's own `short`/definition text (from `column.comment`) move to `.value` when present — they have no home on an FK-only column (no `.value`), so they are dropped there (see #21: already semantically questionable on a `Reference`-typed element today).
+The wrapper's own cardinality is the column's original min/max; `.value`, when present, inherits that same min/max (see `code`/`stornoDatum`/`relativefallnr` below — all `0..1` wrapper *and* `0..1` `.value`); `.isPrimaryKey`/`.uniqueKeyName`/`.precision`/`.fkN.*` are always `1..1` when present, `.scale` is `0..1` when present. `^maxLength` stays on `.value` when present. The wrapper carries the column comment, including on foreign keys. Every column and child has a one-line short and an explicit `^definition`. The definition preserves comment line breaks. Composite foreign keys list local columns in key order.
 
 Every child above **except `.value` and `.fkN.reference`** carries a fixed value, via an FSH Assignment Rule right after its declaration — the same pinning role the extension's `value[x]` used to play: `.isPrimaryKey = true` (always true when present), `.uniqueKeyName = "<resolved name>"`, `.precision = <the actual integer>`, `.scale = <the actual integer>`, `.fkN.targetColumn = "<the resolved target column>"`. `.value` and `.fkN.reference` are the two facts that genuinely vary per row (the column's own scalar, and which target instance a given row references) — those stay declared with no fixed value.
 
@@ -44,37 +44,58 @@ Covers: PK-only (`id`), single-FK-per-column within a composite constraint (`cou
 Both fixtures render a different table (`encounter`, `patient_record`) from the same shared `input.sql`; neither table declares any Foreign Key. Only each table's own PK column is wrapped; every other column is untouched.
 
 `encounter`, after:
-```
-* id 1..1 BackboneElement ""
-  * value 1..1 uuid ""
-  * isPrimaryKey 1..1 boolean "Primary key member"
-  * isPrimaryKey = true
-* patientId 1..1 uuid ""
-* encounterDate 1..1 dateTime ""
-* dischargeDate 0..1 dateTime ""
-* status 1..1 string ""
+
+```fsh
+* id 1..1 BackboneElement "Column ID of table ENCOUNTER"
+* id ^definition = "Column ID of table ENCOUNTER."
+* id.value 1..1 uuid "Value of column ID"
+* id.value ^definition = "Value of column ID."
+* id.isPrimaryKey 1..1 boolean "Primary key member"
+* id.isPrimaryKey = true
+* id.isPrimaryKey ^definition = "True: column ID is a member of the primary key."
+* patientId 1..1 uuid "Column PATIENT_ID of table ENCOUNTER"
+* patientId ^definition = "Column PATIENT_ID of table ENCOUNTER."
+* encounterDate 1..1 dateTime "Column ENCOUNTER_DATE of table ENCOUNTER"
+* encounterDate ^definition = "Column ENCOUNTER_DATE of table ENCOUNTER."
+* dischargeDate 0..1 dateTime "Column DISCHARGE_DATE of table ENCOUNTER"
+* dischargeDate ^definition = "Column DISCHARGE_DATE of table ENCOUNTER."
+* status 1..1 string "Column STATUS of table ENCOUNTER"
 * status ^maxLength = 50
-* note 0..1 string ""
+* status ^definition = "Column STATUS of table ENCOUNTER."
+* note 0..1 string "Column NOTE of table ENCOUNTER"
+* note ^definition = "Column NOTE of table ENCOUNTER."
 ```
 
 `patient-record`, after:
-```
-* id 1..1 BackboneElement ""
-  * value 1..1 uuid ""
-  * isPrimaryKey 1..1 boolean "Primary key member"
-  * isPrimaryKey = true
-* ipp 1..1 string ""
+
+```fsh
+* id 1..1 BackboneElement "Column ID of table PATIENT_RECORD"
+* id ^definition = "Column ID of table PATIENT_RECORD."
+* id.value 1..1 uuid "Value of column ID"
+* id.value ^definition = "Value of column ID."
+* id.isPrimaryKey 1..1 boolean "Primary key member"
+* id.isPrimaryKey = true
+* id.isPrimaryKey ^definition = "True: column ID is a member of the primary key."
+* ipp 1..1 string "Column IPP of table PATIENT_RECORD"
 * ipp ^maxLength = 20
-* lastName 1..1 string ""
+* ipp ^definition = "Column IPP of table PATIENT_RECORD."
+* lastName 1..1 string "Column LAST_NAME of table PATIENT_RECORD"
 * lastName ^maxLength = 255
-* firstName 1..1 string ""
+* lastName ^definition = "Column LAST_NAME of table PATIENT_RECORD."
+* firstName 1..1 string "Column FIRST_NAME of table PATIENT_RECORD"
 * firstName ^maxLength = 255
-* birthDate 0..1 date ""
-* gender 0..1 string ""
+* firstName ^definition = "Column FIRST_NAME of table PATIENT_RECORD."
+* birthDate 0..1 date "Column BIRTH_DATE of table PATIENT_RECORD"
+* birthDate ^definition = "Column BIRTH_DATE of table PATIENT_RECORD."
+* gender 0..1 string "Column GENDER of table PATIENT_RECORD"
 * gender ^maxLength = 10
-* active 1..1 boolean ""
-* createdAt 1..1 dateTime ""
-* updatedAt 0..1 dateTime ""
+* gender ^definition = "Column GENDER of table PATIENT_RECORD."
+* active 1..1 boolean "Column ACTIVE of table PATIENT_RECORD"
+* active ^definition = "Column ACTIVE of table PATIENT_RECORD."
+* createdAt 1..1 dateTime "Column CREATED_AT of table PATIENT_RECORD"
+* createdAt ^definition = "Column CREATED_AT of table PATIENT_RECORD."
+* updatedAt 0..1 dateTime "Column UPDATED_AT of table PATIENT_RECORD"
+* updatedAt ^definition = "Column UPDATED_AT of table PATIENT_RECORD."
 ```
 
 ### `os-mup-messungen` — representative excerpt (30 columns, not fully transcribed)
@@ -91,12 +112,16 @@ Before:
 * wertid ^extension[=].valueBoolean = true
 
 After:
-* wertid 1..1 BackboneElement ""
-  * value 1..1 decimal "Primary Key"
-  * isPrimaryKey 1..1 boolean "Primary key member"
-  * isPrimaryKey = true
-  * precision 1..1 integer "Numeric precision"
-  * precision = 38
+* wertid 1..1 BackboneElement "Primary Key"
+* wertid ^definition = "Primary Key"
+* wertid.value 1..1 decimal "Value of column WERTID"
+* wertid.value ^definition = "Value of column WERTID."
+* wertid.isPrimaryKey 1..1 boolean "Primary key member"
+* wertid.isPrimaryKey = true
+* wertid.isPrimaryKey ^definition = "True: column WERTID is a member of the primary key."
+* wertid.precision 1..1 integer "Numeric precision"
+* wertid.precision = 38
+* wertid.precision ^definition = "Numeric precision of column WERTID."
 ```
 
 `zugId` — precision + FK (no PK, no UNIQUE):
@@ -110,13 +135,18 @@ Before:
 * zugId ^extension[=].extension[=].valueString = "zugId"
 
 After:
-* zugId 0..1 BackboneElement ""
-  * precision 1..1 integer "Numeric precision"
-  * precision = 38
-  * fk1 1..1 BackboneElement "Foreign key to OsMupZugaenge"
-    * reference 1..1 Reference(OsMupZugaenge) ""
-    * targetColumn 1..1 string ""
-    * targetColumn = "zugId"
+* zugId 0..1 BackboneElement "Column ZUG_ID of table OS_MUP.MESSUNGEN"
+* zugId ^definition = "Column ZUG_ID of table OS_MUP.MESSUNGEN."
+* zugId.precision 1..1 integer "Numeric precision"
+* zugId.precision = 38
+* zugId.precision ^definition = "Numeric precision of column ZUG_ID."
+* zugId.fk1 1..1 BackboneElement "Foreign key to OsMupZugaenge"
+* zugId.fk1 ^definition = "Foreign key from column ZUG_ID to table OS_MUP.ZUGAENGE."
+* zugId.fk1.reference 1..1 Reference(OsMupZugaenge) "Referenced row of OS_MUP.ZUGAENGE"
+* zugId.fk1.reference ^definition = "Row of the referenced table OS_MUP.ZUGAENGE."
+* zugId.fk1.targetColumn 1..1 string "Target column in OS_MUP.ZUGAENGE"
+* zugId.fk1.targetColumn = "zugId"
+* zugId.fk1.targetColumn ^definition = "Column of the referenced table OS_MUP.ZUGAENGE that column ZUG_ID references."
 ```
 (No `.value` — the FK consumes that role, per #21. `.fk1.reference` also has no fixed value — it's the actual row's target reference, not a schema constant.)
 
@@ -140,14 +170,19 @@ Before:
 * fallid ^extension[=].valueString = "UK2_FALL [UNIQUE]"
 
 After:
-* fallid 1..1 BackboneElement ""
-  * value 1..1 decimal ""
-  * isPrimaryKey 1..1 boolean "Primary key member"
-  * isPrimaryKey = true
-  * uniqueKeyName 1..1 string "Unique key name"
-  * uniqueKeyName = "UK2_FALL"
-  * precision 1..1 integer "Numeric precision"
-  * precision = 38
+* fallid 1..1 BackboneElement "Column FALLID of table OS_KERN.FALL"
+* fallid ^definition = "Column FALLID of table OS_KERN.FALL."
+* fallid.value 1..1 decimal "Value of column FALLID"
+* fallid.value ^definition = "Value of column FALLID."
+* fallid.isPrimaryKey 1..1 boolean "Primary key member"
+* fallid.isPrimaryKey = true
+* fallid.isPrimaryKey ^definition = "True: column FALLID is a member of the primary key."
+* fallid.uniqueKeyName 1..1 string "Unique key name"
+* fallid.uniqueKeyName = "UK2_FALL"
+* fallid.uniqueKeyName ^definition = "Name of the unique key constraint column FALLID belongs to."
+* fallid.precision 1..1 integer "Numeric precision"
+* fallid.precision = 38
+* fallid.precision ^definition = "Numeric precision of column FALLID."
 ```
 
 `stornoUserid` — plain single FK + precision (same pattern as `os-mup-messungen`'s `zugId`):
@@ -161,13 +196,18 @@ Before:
 * stornoUserid ^extension[=].extension[=].valueString = "userId"
 
 After:
-* stornoUserid 0..1 BackboneElement ""
-  * precision 1..1 integer "Numeric precision"
-  * precision = 38
-  * fk1 1..1 BackboneElement "Foreign key to OsSysSecUser"
-    * reference 1..1 Reference(OsSysSecUser) ""
-    * targetColumn 1..1 string ""
-    * targetColumn = "userId"
+* stornoUserid 0..1 BackboneElement "Column STORNO_USERID of table OS_KERN.FALL"
+* stornoUserid ^definition = "Column STORNO_USERID of table OS_KERN.FALL."
+* stornoUserid.precision 1..1 integer "Numeric precision"
+* stornoUserid.precision = 38
+* stornoUserid.precision ^definition = "Numeric precision of column STORNO_USERID."
+* stornoUserid.fk1 1..1 BackboneElement "Foreign key to OsSysSecUser"
+* stornoUserid.fk1 ^definition = "Foreign key from column STORNO_USERID to table OS_SYS.SEC_USER."
+* stornoUserid.fk1.reference 1..1 Reference(OsSysSecUser) "Referenced row of OS_SYS.SEC_USER"
+* stornoUserid.fk1.reference ^definition = "Row of the referenced table OS_SYS.SEC_USER."
+* stornoUserid.fk1.targetColumn 1..1 string "Target column in OS_SYS.SEC_USER"
+* stornoUserid.fk1.targetColumn = "userId"
+* stornoUserid.fk1.targetColumn ^definition = "Column of the referenced table OS_SYS.SEC_USER that column STORNO_USERID references."
 ```
 
 `relativefallnr` — UNIQUE-only (member of the same composite `UK2_FALL` as `fallid` and `stornoDatum`, no cross-column link marker between them, matches #10's existing precedent):
@@ -179,11 +219,14 @@ Before:
 * relativefallnr ^extension[=].valueString = "UK2_FALL [UNIQUE]"
 
 After:
-* relativefallnr 0..1 BackboneElement ""
-  * value 0..1 string ""
-  * value ^maxLength = 30
-  * uniqueKeyName 1..1 string "Unique key name"
-  * uniqueKeyName = "UK2_FALL"
+* relativefallnr 0..1 BackboneElement "Column RELATIVEFALLNR of table OS_KERN.FALL"
+* relativefallnr ^definition = "Column RELATIVEFALLNR of table OS_KERN.FALL."
+* relativefallnr.value 0..1 string "Value of column RELATIVEFALLNR"
+* relativefallnr.value ^maxLength = 30
+* relativefallnr.value ^definition = "Value of column RELATIVEFALLNR."
+* relativefallnr.uniqueKeyName 1..1 string "Unique key name"
+* relativefallnr.uniqueKeyName = "UK2_FALL"
+* relativefallnr.uniqueKeyName ^definition = "Name of the unique key constraint column RELATIVEFALLNR belongs to."
 ```
 
 `stornoDatum` — UNIQUE-only, same composite key, different SQL type (`date`):
@@ -194,10 +237,13 @@ Before:
 * stornoDatum ^extension[=].valueString = "UK2_FALL [UNIQUE]"
 
 After:
-* stornoDatum 0..1 BackboneElement ""
-  * value 0..1 date ""
-  * uniqueKeyName 1..1 string "Unique key name"
-  * uniqueKeyName = "UK2_FALL"
+* stornoDatum 0..1 BackboneElement "Column STORNO_DATUM of table OS_KERN.FALL"
+* stornoDatum ^definition = "Column STORNO_DATUM of table OS_KERN.FALL."
+* stornoDatum.value 0..1 date "Value of column STORNO_DATUM"
+* stornoDatum.value ^definition = "Value of column STORNO_DATUM."
+* stornoDatum.uniqueKeyName 1..1 string "Unique key name"
+* stornoDatum.uniqueKeyName = "UK2_FALL"
+* stornoDatum.uniqueKeyName ^definition = "Name of the unique key constraint column STORNO_DATUM belongs to."
 ```
 
 The remaining ~80 columns of this fixture are each one of the patterns already fully worked out above (plain unwrapped column, precision-only, precision+FK, UNIQUE-only, PK+UNIQUE+precision) or the CHECK-constraint invariants (`* obeys ...` block, entirely untouched by this migration — CHECK constraints already use FHIR's native constraint mechanism, not extensions). Not transcribed individually.

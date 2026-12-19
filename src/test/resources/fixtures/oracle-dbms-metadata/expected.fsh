@@ -8,17 +8,26 @@ Title: "ORACLE_DBMS_METADATA"
 Characteristics: #can-be-target
 
 
-* id 1..1 BackboneElement ""
-* id.value 1..1 integer "Visit; identifier"
+* id 1..1 BackboneElement "Visit; identifier"
+* id ^definition = "Visit; identifier"
+* id.value 1..1 integer "Value of column ID"
+* id.value ^definition = "Value of column ID."
 * id.isPrimaryKey 1..1 boolean "Primary key member"
 * id.isPrimaryKey = true
+* id.isPrimaryKey ^definition = "True: column ID is a member of the primary key."
 * id.precision 1..1 integer "Numeric precision"
 * id.precision = 10
-* departmentId 0..1 BackboneElement ""
+* id.precision ^definition = "Numeric precision of column ID."
+* departmentId 0..1 BackboneElement "Column DEPARTMENT_ID of table ORACLE_DBMS_METADATA"
+* departmentId ^definition = "Column DEPARTMENT_ID of table ORACLE_DBMS_METADATA."
 * departmentId.precision 1..1 integer "Numeric precision"
 * departmentId.precision = 10
+* departmentId.precision ^definition = "Numeric precision of column DEPARTMENT_ID."
 * departmentId.fk1 1..1 BackboneElement "Foreign key to Department"
-* departmentId.fk1.reference 1..1 Reference(Department) ""
-* departmentId.fk1.targetColumn 1..1 string ""
+* departmentId.fk1 ^definition = "Foreign key from column DEPARTMENT_ID to table DEPARTMENT."
+* departmentId.fk1.reference 1..1 Reference(Department) "Referenced row of DEPARTMENT"
+* departmentId.fk1.reference ^definition = "Row of the referenced table DEPARTMENT."
+* departmentId.fk1.targetColumn 1..1 string "Target column in DEPARTMENT"
 * departmentId.fk1.targetColumn = "id"
+* departmentId.fk1.targetColumn ^definition = "Column of the referenced table DEPARTMENT that column DEPARTMENT_ID references."
 

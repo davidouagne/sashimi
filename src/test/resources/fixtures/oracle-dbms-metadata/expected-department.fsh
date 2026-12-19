@@ -8,10 +8,14 @@ Title: "DEPARTMENT"
 Characteristics: #can-be-target
 
 
-* id 1..1 BackboneElement ""
-* id.value 1..1 integer "Department identifier"
+* id 1..1 BackboneElement "Department identifier"
+* id ^definition = "Department identifier"
+* id.value 1..1 integer "Value of column ID"
+* id.value ^definition = "Value of column ID."
 * id.isPrimaryKey 1..1 boolean "Primary key member"
 * id.isPrimaryKey = true
+* id.isPrimaryKey ^definition = "True: column ID is a member of the primary key."
 * id.precision 1..1 integer "Numeric precision"
 * id.precision = 10
+* id.precision ^definition = "Numeric precision of column ID."
 

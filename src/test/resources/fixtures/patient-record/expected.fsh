@@ -8,20 +8,31 @@ Title: "PATIENT_RECORD"
 Characteristics: #can-be-target
 
 
-* id 1..1 BackboneElement ""
-* id.value 1..1 uuid ""
+* id 1..1 BackboneElement "Column ID of table PATIENT_RECORD"
+* id ^definition = "Column ID of table PATIENT_RECORD."
+* id.value 1..1 uuid "Value of column ID"
+* id.value ^definition = "Value of column ID."
 * id.isPrimaryKey 1..1 boolean "Primary key member"
 * id.isPrimaryKey = true
-* ipp 1..1 string ""
+* id.isPrimaryKey ^definition = "True: column ID is a member of the primary key."
+* ipp 1..1 string "Identifiant permanent du patient (IPP). Attribué par l'établissement, au format \"8 chiffres\"."
 * ipp ^maxLength = 20
-* lastName 1..1 string ""
+* ipp ^definition = "Identifiant permanent du patient (IPP).\nAttribué par l'établissement, au format \"8 chiffres\"."
+* lastName 1..1 string "Column LAST_NAME of table PATIENT_RECORD"
 * lastName ^maxLength = 255
-* firstName 1..1 string ""
+* lastName ^definition = "Column LAST_NAME of table PATIENT_RECORD."
+* firstName 1..1 string "Column FIRST_NAME of table PATIENT_RECORD"
 * firstName ^maxLength = 255
-* birthDate 0..1 date ""
-* gender 0..1 string ""
+* firstName ^definition = "Column FIRST_NAME of table PATIENT_RECORD."
+* birthDate 0..1 date "Column BIRTH_DATE of table PATIENT_RECORD"
+* birthDate ^definition = "Column BIRTH_DATE of table PATIENT_RECORD."
+* gender 0..1 string "Column GENDER of table PATIENT_RECORD"
 * gender ^maxLength = 10
-* active 1..1 boolean ""
-* createdAt 1..1 dateTime ""
-* updatedAt 0..1 dateTime ""
+* gender ^definition = "Column GENDER of table PATIENT_RECORD."
+* active 1..1 boolean "Column ACTIVE of table PATIENT_RECORD"
+* active ^definition = "Column ACTIVE of table PATIENT_RECORD."
+* createdAt 1..1 dateTime "Column CREATED_AT of table PATIENT_RECORD"
+* createdAt ^definition = "Column CREATED_AT of table PATIENT_RECORD."
+* updatedAt 0..1 dateTime "Column UPDATED_AT of table PATIENT_RECORD"
+* updatedAt ^definition = "Column UPDATED_AT of table PATIENT_RECORD."
 

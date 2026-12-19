@@ -8,10 +8,14 @@ Title: "OS_KERN.FALL"
 Characteristics: #can-be-target
 
 
-* fallid 1..1 BackboneElement ""
-* fallid.value 1..1 decimal "Visit identifier"
+* fallid 1..1 BackboneElement "Visit identifier"
+* fallid ^definition = "Visit identifier"
+* fallid.value 1..1 decimal "Value of column FALLID"
+* fallid.value ^definition = "Value of column FALLID."
 * fallid.isPrimaryKey 1..1 boolean "Primary key member"
 * fallid.isPrimaryKey = true
+* fallid.isPrimaryKey ^definition = "True: column FALLID is a member of the primary key."
 * fallid.precision 1..1 integer "Numeric precision"
 * fallid.precision = 38
+* fallid.precision ^definition = "Numeric precision of column FALLID."
 

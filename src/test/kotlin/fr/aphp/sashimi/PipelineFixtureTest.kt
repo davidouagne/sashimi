@@ -87,6 +87,13 @@ class PipelineFixtureTest {
             assertEquals(reference.tables, tables, "All tables must match the hand-cleaned export")
         }
         val result = mapper.map(tables)
+        for (model in result.successes + mapper.mapMissingTargets(tables)) {
+            // SUSHI builds the root from the model's Title and Description.
+            for (element in model.differential.element.drop(1)) {
+                assertFalse(element.short.isNullOrBlank(), "Missing short for ${element.path}")
+                assertFalse(element.definition.isNullOrBlank(), "Missing definition for ${element.path}")
+            }
+        }
         if (cleaned.exists()) {
             assertEquals(tables.size, result.successes.size, "Every exported table must map successfully")
             for (extra in result.successes.filter { it.id != caseDir.name }) {

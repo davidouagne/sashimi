@@ -36,7 +36,8 @@ class SashimiMainTest {
                 "Title: \"OS_KERN.ORGAEBENE\"",
                 "Description: \"Stub: referenced by a foreign key, not in the input DDL\"",
                 "Characteristics: #can-be-target",
-                "* oebeneid 1..1 decimal \"\"",
+                "* oebeneid 1..1 decimal \"Column OEBENEID of table OS_KERN.ORGAEBENE\"",
+                "* oebeneid ^definition = \"Column OEBENEID of table OS_KERN.ORGAEBENE.\"",
             ),
             fsh.lines().filterNot { it.isBlank() || it.startsWith("//") },
         )
@@ -88,7 +89,12 @@ class SashimiMainTest {
         val stubs = dir.listFiles { file -> "Stub" in file.readText() }.orEmpty()
         assertEquals(listOf("StructureDefinition-m.fsh"), stubs.map { it.name })
         assertEquals(
-            listOf("* code 1..1 integer \"\"", "* startDate 1..1 date \"\""),
+            listOf(
+                "* code 1..1 integer \"Column CODE of table M\"",
+                "* code ^definition = \"Column CODE of table M.\"",
+                "* startDate 1..1 date \"Column START_DATE of table M\"",
+                "* startDate ^definition = \"Column START_DATE of table M.\"",
+            ),
             stubs.single().readLines().filter { it.startsWith("* ") },
         )
     }
@@ -141,6 +147,25 @@ class SashimiMainTest {
         assertTrue("* id 1..1 integer" in File(dir, "StructureDefinition-m.fsh").readText())
     }
 
+    @Test
+    fun `wrapper definitions retain escaped comments and line breaks`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        input.writeText(
+            """
+            CREATE TABLE NOTES (ID INT PRIMARY KEY);
+            COMMENT ON COLUMN NOTES.ID IS 'First "quoted" line
+            Second \path';
+            """.trimIndent(),
+        )
+        assertEquals(0, newCommand(input).call())
+        val fsh = File(dir, "StructureDefinition-notes.fsh").readText()
+        assertTrue("""BackboneElement "First \"quoted\" line Second \\path"""" in fsh)
+        assertTrue("""* id ^definition = "First \"quoted\" line\nSecond \\path"""" in fsh)
+        assertTrue("""* id.value ^definition = "Value of column ID."""" in fsh)
+    }
+
     private fun newCommand(
         input: File,
         output: String = "",
@@ -169,8 +194,8 @@ class SashimiMainTest {
             val output = Files.createTempDirectory(tempDir.toPath(), dialect).toFile()
             assertEquals(0, newCommand(input, output.path, dialect).call())
             val fsh = File(output, "StructureDefinition-t.fsh").readText()
-            assertTrue("* beginn 0..1 $expectedType \"\"" in fsh, "$dialect: $fsh")
-            assertTrue("* ts 0..1 dateTime \"\"" in fsh, "$dialect: $fsh")
+            assertTrue("* beginn 0..1 $expectedType " in fsh, "$dialect: $fsh")
+            assertTrue("* ts 0..1 dateTime " in fsh, "$dialect: $fsh")
         }
 
         checkTypes("ORACLE", "dateTime")
@@ -288,7 +313,7 @@ class SashimiMainTest {
 
         assertEquals(0, newCommand(input, tempDir.absolutePath, "ORACLE").call())
         val fsh = File(tempDir, "StructureDefinition-os-kern-fall.fsh").readText()
-        assertTrue("* aufndat 0..1 dateTime \"\"" in fsh)
+        assertTrue("* aufndat 0..1 dateTime \"Column AUFNDAT of table OS_KERN.FALL\"" in fsh)
     }
 
     @Test

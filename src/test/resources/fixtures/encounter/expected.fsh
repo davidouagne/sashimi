@@ -8,14 +8,22 @@ Title: "ENCOUNTER"
 Characteristics: #can-be-target
 
 
-* id 1..1 BackboneElement ""
-* id.value 1..1 uuid ""
+* id 1..1 BackboneElement "Column ID of table ENCOUNTER"
+* id ^definition = "Column ID of table ENCOUNTER."
+* id.value 1..1 uuid "Value of column ID"
+* id.value ^definition = "Value of column ID."
 * id.isPrimaryKey 1..1 boolean "Primary key member"
 * id.isPrimaryKey = true
-* patientId 1..1 uuid ""
-* encounterDate 1..1 dateTime ""
-* dischargeDate 0..1 dateTime ""
-* status 1..1 string ""
+* id.isPrimaryKey ^definition = "True: column ID is a member of the primary key."
+* patientId 1..1 uuid "Column PATIENT_ID of table ENCOUNTER"
+* patientId ^definition = "Column PATIENT_ID of table ENCOUNTER."
+* encounterDate 1..1 dateTime "Column ENCOUNTER_DATE of table ENCOUNTER"
+* encounterDate ^definition = "Column ENCOUNTER_DATE of table ENCOUNTER."
+* dischargeDate 0..1 dateTime "Column DISCHARGE_DATE of table ENCOUNTER"
+* dischargeDate ^definition = "Column DISCHARGE_DATE of table ENCOUNTER."
+* status 1..1 string "Column STATUS of table ENCOUNTER"
 * status ^maxLength = 50
-* note 0..1 string ""
+* status ^definition = "Column STATUS of table ENCOUNTER."
+* note 0..1 string "Column NOTE of table ENCOUNTER"
+* note ^definition = "Column NOTE of table ENCOUNTER."
 
