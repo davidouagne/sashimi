@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.1.0](https://github.com/davidouagne/sashimi/compare/v1.0.5...v1.1.0) (2026-12-19)
+
+
+### Features
+
+* document CHECK invariants from their DDL source text ([705de4a](https://github.com/davidouagne/sashimi/commit/705de4a82d8c6c5a7e99016e90d747acdf2bcd09)), refs [#116](https://github.com/davidouagne/sashimi/issues/116)
+
+
+### Bug Fixes
+
+* apply constraints added by ALTER TABLE in file order ([1e7d010](https://github.com/davidouagne/sashimi/commit/1e7d0108d5a9a66e2defc603afee5ff032ba16e1)), refs [#114](https://github.com/davidouagne/sashimi/issues/114)
+* distinguish inline index names from Oracle index options ([3527329](https://github.com/davidouagne/sashimi/commit/35273296314a050dac8ba49e37c14be56c56ae42)), refs [#113](https://github.com/davidouagne/sashimi/issues/113)
+* handle MySQL escapes and Oracle script boundaries ([a037083](https://github.com/davidouagne/sashimi/commit/a03708307e4d193b7be6ebdaa8939030baf3ddd8)), refs [#113](https://github.com/davidouagne/sashimi/issues/113)
+* ignore Oracle physical clauses and isolate DDL parse failures ([f567e99](https://github.com/davidouagne/sashimi/commit/f567e996d269bb60565b1734648d24f8977a057a)), refs [#113](https://github.com/davidouagne/sashimi/issues/113)
+* match column comments by resolved SQL names ([845e363](https://github.com/davidouagne/sashimi/commit/845e3636d719fba84189243ec9eca270db75cd51)), refs [#115](https://github.com/davidouagne/sashimi/issues/115)
+* preserve Oracle literals and identify rejected index targets ([d9f4623](https://github.com/davidouagne/sashimi/commit/d9f4623919d38ea8ef1b58f46609586e70e15e26)), refs [#113](https://github.com/davidouagne/sashimi/issues/113)
+* preserve time for Oracle DATE columns ([603b5da](https://github.com/davidouagne/sashimi/commit/603b5daff32d803a74228d7a7d40042bf741f357)), refs [#112](https://github.com/davidouagne/sashimi/issues/112)
+
 ## [1.0.5](https://github.com/davidouagne/sashimi/compare/v1.0.4...v1.0.5) (2026-12-14)
 
 
