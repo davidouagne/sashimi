@@ -32,21 +32,12 @@ internal class DdlScript(
             when {
                 match.groups["separator"] != null -> cleanStatement()
                 match.groups["comment"] == null -> {
-                    if (dialect == SQLDialect.MYSQL) normalizeEscapes(match)
+                    if (dialect == SQLDialect.MYSQL) source.normalizeMySqlEscapes(match)
                     tokens.add(match)
                 }
             }
         }
         cleanStatement()
-    }
-
-    // jOOQ accepts doubled delimiters. Replace only the escape, preserving offsets and escaped backslashes.
-    private fun normalizeEscapes(token: MatchResult) {
-        val quote = token.value.first()
-        if (quote != '\'' && quote != '"') return
-        for (escape in mysqlEscape.findAll(token.value)) {
-            if (escape.value.last() == quote) source[token.range.first + escape.range.first] = quote
-        }
     }
 
     private fun cleanStatement() {
@@ -113,9 +104,8 @@ internal class DdlScript(
         depth: Int,
     ): Clause? {
         val keyword = tokens[i].value.uppercase()
-        val previous = word(i - 1)
         return when {
-            depth > 1 || previous in namePrefixes -> null
+            depth > 1 || followsNamePrefix(i) -> null
             depth == 0 && keyword in logging -> Clause(keyword, i + 1)
             depth == 0 && keyword == "TABLESPACE" && isName(i + 1) -> Clause(keyword, nameEnd(i + 1))
             word(1) in indexKinds -> null
@@ -123,6 +113,11 @@ internal class DdlScript(
             keyword in states && depth == 1 -> Clause(keyword, i + 1)
             else -> null
         }
+    }
+
+    private fun followsNamePrefix(i: Int): Boolean {
+        val previous = word(i - 1)
+        return previous in namePrefixes || (previous == "INDEX" && word(i - 2) != "USING")
     }
 
     private fun usingNamedIndex(i: Int): Boolean {
@@ -151,7 +146,8 @@ internal class DdlScript(
         val namePrefixes = setOf("(", ",", ".", "CONSTRAINT", "DEFAULT", "TABLE", "ON", "REFERENCES")
         val states = setOf("ENABLE", "DISABLE", "VALIDATE", "NOVALIDATE", "RELY", "NORELY")
         val logging = setOf("LOGGING", "NOLOGGING")
-        val indexOptions = states + logging + setOf("TABLESPACE", "PCTFREE", "STORAGE", "COMPUTE", "INITRANS")
+        val indexOptions =
+            states + logging + setOf("TABLESPACE", "PCTFREE", "STORAGE", "COMPUTE", "INITRANS", "MAXTRANS")
         val identifier = Regex("""[\p{L}_$#][\p{L}\d_$#]*|"(?:""|[^"])*+"|`[^`]*`""")
 
         // Oracle's alternative quoting allows apostrophes inside paired or custom delimiters.
@@ -168,7 +164,17 @@ internal class DdlScript(
         val standard = """(?<comment>$COMMENTS)|$ORACLE_QUOTE|'(?:''|[^'])*+'|$DOLLAR_QUOTE|$tail"""
         val standardToken = Regex("""(?<separator>;)|$standard""")
         val oracleToken = Regex("""(?m)(?<separator>;|^\h*/\h*$)|$standard""")
-        val mysqlEscape = Regex("""\\[\s\S]""")
         val mysqlToken = Regex("""(?<separator>;)|(?<comment>$COMMENTS|#[^\r\n]*)|$MYSQL_STRING|$tail""")
+    }
+}
+
+private val mysqlEscape = Regex("""\\[\s\S]""")
+
+// jOOQ accepts doubled delimiters. Replace only the escape, preserving offsets and escaped backslashes.
+private fun StringBuilder.normalizeMySqlEscapes(token: MatchResult) {
+    val quote = token.value.first()
+    if (quote != '\'' && quote != '"') return
+    for (escape in mysqlEscape.findAll(token.value)) {
+        if (escape.value.last() == quote) this[token.range.first + escape.range.first] = quote
     }
 }
