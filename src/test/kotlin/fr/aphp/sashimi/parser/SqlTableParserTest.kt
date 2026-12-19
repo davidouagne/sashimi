@@ -8,6 +8,36 @@ import org.junit.jupiter.api.TestFactory
 class SqlTableParserTest {
     private val parser = SqlTableParser()
 
+    @Test
+    fun `CHECK source preserves nested syntax quoted tokens and comments across CREATE and ALTER`() {
+        val sql =
+            """
+            CREATE TABLE t (
+                "X)" VARCHAR(40), STATUS CHAR(1), beginn DATE, ende DATE,
+                CHECK (  NVL(ende,
+                              beginn)   >= beginn  ),
+                CHECK (STATUS IN ('J','N')),
+                CHECK ("X)" <> 'it''s  )' /* ( */ AND "X)" <> '(')
+            );
+            ALTER TABLE t ADD CONSTRAINT ck CHECK (
+                "X)" <> ')' -- ) ignored
+                /* -- kept */ AND STATUS IS NOT NULL
+            );
+            """.trimIndent()
+        val result = parser.parseWithDiagnostics(sql)
+        assertFalse(result.hasSkippedStatements)
+        val table = result.tables.single()
+        assertEquals(
+            listOf(
+                "NVL(ende, beginn) >= beginn",
+                "STATUS IN ('J','N')",
+                """"X)" <> 'it''s  )' /* ( */ AND "X)" <> '('""",
+                """"X)" <> ')' /* -- kept */ AND STATUS IS NOT NULL""",
+            ),
+            table.checks.map { it.sourceText },
+        )
+    }
+
     @TestFactory
     fun `table and column comments follow resolved identifier case and quoting`() =
         listOf(

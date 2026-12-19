@@ -258,10 +258,35 @@ class FshWriterTest {
             assertContains(
                 fsh,
                 "Invariant: chk-note",
-                "Description: \"(note IS NOT NULL OR startDate IS NOT NULL)\"",
-                "Expression: \"true\"",
-                "Severity: #error",
+                "Description: \"note IS NOT NULL OR start_date IS NOT NULL\"",
+                "Severity: #warning",
             )
+            assertFalse("Expression:" in fsh)
+        }
+
+        @Test
+        fun `Oracle functions retain their source spelling under DEFAULT and ORACLE`() {
+            val condition = "trunc(beginn, 'MI') = beginn AND trunc(ende, 'MI') = ende"
+            val sql = "CREATE TABLE t (beginn DATE, ende DATE, CONSTRAINT CH2_FALL_FACHRICHTUNG CHECK ($condition));"
+            for (dialect in listOf("DEFAULT", "ORACLE")) {
+                val result = mapper.map(parser.parse(sql, dialect))
+                val output = writer.write(result.successes.single())
+                assertContains(output, "Description: \"$condition\"", "Severity: #warning")
+                assertFalse("Expression:" in output)
+            }
+        }
+
+        @Test
+        fun `not null CHECK still forces cardinality and documents quoted source`() {
+            val output = fsh("""CREATE TABLE t ("X" TEXT, CONSTRAINT required_x CHECK ("X" IS NOT NULL));""")
+            assertContains(
+                output,
+                "* x 1..1 string",
+                "* obeys required-x",
+                "Description: \"\\\"X\\\" IS NOT NULL\"",
+                "Severity: #warning",
+            )
+            assertFalse("Expression:" in output)
         }
 
         @Test

@@ -3,6 +3,7 @@ package fr.aphp.sashimi.parser
 import org.jooq.Constraint
 import org.jooq.Name
 import org.jooq.impl.QOM
+import java.util.IdentityHashMap
 
 /** Resolve additions against preceding declarations, retaining CREATE order. */
 internal class TableDefinitions(
@@ -10,14 +11,25 @@ internal class TableDefinitions(
 ) {
     private val declarations = mutableListOf<QOM.CreateTable>()
     private val latestIndex = mutableMapOf<Name, Int>()
+
+    // ALTER appends the same CHECK objects. Equal conditions may have different source spellings.
+    private val sources = IdentityHashMap<QOM.Check, String>()
+
+    fun sourceOf(check: QOM.Check): String? = sources[check]
+
     val tables: List<QOM.CreateTable> get() = declarations
 
     fun accept(
         definition: QOM.CreateTable,
-        addsConstraints: Boolean,
+        statement: DdlScript.Statement,
     ) {
+        val checks = definition.`$tableElements`().filterIsInstance<QOM.Check>()
+        // A count mismatch makes positional matching unsafe. Leave the rendering as fallback.
+        if (checks.size == statement.checkSources.size) {
+            checks.forEachIndexed { index, check -> sources[check] = statement.checkSources[index] }
+        }
         val name = definition.`$table`().qualifiedName
-        if (!addsConstraints) {
+        if (!statement.addsConstraints) {
             latestIndex[name] = declarations.size
             declarations.add(definition)
         } else {

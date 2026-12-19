@@ -10,13 +10,13 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 - **Primary Key**: the set of SQL Column names that uniquely identify a row in a SQL Table.
 - **Foreign Key**: a set of local SQL Column names referencing a set of SQL Column names on a target SQL Table.
 - **Unique Key**: a named set of SQL Column names constrained to unique values.
-- **Check Constraint**: a named boolean condition attached to a SQL Table. A Check Constraint of the form `column IS NOT NULL` also forces that column's cardinality (see Not-Null-Forcing Column below), on top of being rendered as an Invariant.
+- **Check Constraint**: a named or anonymous boolean condition attached to a SQL Table. A Check Constraint of the form `column IS NOT NULL` also forces that column's cardinality (see Not-Null-Forcing Column below), on top of being rendered as an Invariant.
 - **Not-Null-Forcing Column**: a SQL Column made non-nullable by a Check Constraint even though its own DDL nullability clause allows NULL. Distinct from the SQL Column's own nullability, which is a separate DDL fact.
 
 ## FHIR-side vocabulary
 
 - **Logical Model**: the FHIR StructureDefinition produced for one SQL Table (`kind = logical`, `derivation = specialization`).
-- **Invariant**: an `ElementDefinition.constraint` on the Logical Model's root element, rendered from a Check Constraint's condition text.
+- **Invariant**: an `ElementDefinition.constraint` on the Logical Model's root element. It documents the original SQL CHECK condition with severity `#warning` and no executable expression. See [ADR-0005](docs/adr/0005-document-check-invariants.md).
 - **Backbone Element**: an ElementDefinition whose FHIR type is `BackboneElement` rather than a primitive/complex FHIR type, itself carrying nested child ElementDefinitions. Wraps a SQL Column's own element whenever that column carries at least one structural fact (Primary Key membership, Foreign Key participation, Unique Key membership, numeric precision) — replaced the extension-based representation used before [wayfinder map #18](https://github.com/davidouagne/sashimi/issues/18) (see `docs/adr/0001-backbone-element-over-extensions-for-column-facts.md` and `docs/backbone-element-migration-spec.md`).
 
 ## Mapping rules (SQL → FHIR)

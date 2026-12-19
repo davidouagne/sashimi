@@ -7,13 +7,14 @@ import org.jooq.SQLDialect
  * Blank physical clauses in place so jOOQ offsets still refer to the original input.
  */
 internal class DdlScript(
-    sql: String,
+    private val originalSql: String,
     dialect: SQLDialect,
 ) {
     data class Statement(
         val sql: String,
         val offset: Int,
         val table: String?,
+        val checkSources: List<String>,
         private val alterPrefixDelta: Int? = null,
     ) {
         val addsConstraints: Boolean get() = alterPrefixDelta != null
@@ -23,7 +24,7 @@ internal class DdlScript(
 
     val statements = mutableListOf<Statement>()
     val ignored = sortedSetOf<String>()
-    private val source = StringBuilder(sql)
+    private val source = StringBuilder(originalSql)
     private val tokens = mutableListOf<MatchResult>()
 
     init {
@@ -33,7 +34,7 @@ internal class DdlScript(
                 SQLDialect.DEFAULT -> oracleToken
                 else -> standardToken
             }
-        for (match in token.findAll(sql)) {
+        for (match in token.findAll(originalSql)) {
             when {
                 match.groups["separator"] != null -> cleanStatement()
                 match.groups["comment"] == null -> {
@@ -66,10 +67,12 @@ internal class DdlScript(
                 val prefix = "CREATE TABLE ${table.name} (x INT, "
                 val text = prefix + source.substring(bodyStart, bodyEnd) + ")"
                 val delta = prefix.length - (bodyStart - start)
-                statements.add(Statement(text, start, table.name, alterPrefixDelta = delta))
+                val checks = actions.checkSources(originalSql)
+                statements.add(Statement(text, start, table.name, checks, alterPrefixDelta = delta))
             }
         } else if (!alterTable) {
-            statements.add(Statement(source.substring(start, end), start, table?.name))
+            val checks = tokens.checkSources(originalSql)
+            statements.add(Statement(source.substring(start, end), start, table?.name, checks))
         }
         tokens.clear()
     }

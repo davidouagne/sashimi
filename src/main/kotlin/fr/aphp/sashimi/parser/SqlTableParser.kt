@@ -26,8 +26,7 @@ import org.slf4j.LoggerFactory
 class SqlTableParser {
     private val log = LoggerFactory.getLogger(SqlTableParser::class.java)
 
-    // Dialect-faithful rendering of CHECK condition text: see InvariantText,
-    // whose TRUNC(...) fix specifically depends on the POSTGRES rendering.
+    // Preserve the rendering used by existing anonymous invariant keys (ADR-0005).
     private val postgres = DSL.using(SQLDialect.POSTGRES)
 
     fun parse(
@@ -78,13 +77,13 @@ class SqlTableParser {
             }
             for (query in parsed.`$queries`()) {
                 when (query) {
-                    is QOM.CreateTable -> definitions.accept(query, statement.addsConstraints)
+                    is QOM.CreateTable -> definitions.accept(query, statement)
                     is QOM.CommentOn -> comments.add(query)
                 }
             }
         }
 
-        val tables = definitions.tables.map { toSqlTable(it, comments, dateIncludesTime = isOracle) }
+        val tables = definitions.tables.map { definitions.toSqlTable(it, comments, dateIncludesTime = isOracle) }
         return ParseResult(tables, skipped)
     }
 
@@ -114,7 +113,7 @@ class SqlTableParser {
 
     // ─────────────────────────────────────────────────────────────────────────
 
-    private fun toSqlTable(
+    private fun TableDefinitions.toSqlTable(
         ct: QOM.CreateTable,
         comments: List<QOM.CommentOn>,
         dateIncludesTime: Boolean,
@@ -155,6 +154,7 @@ class SqlTableParser {
                     // check.$name().last() returns "" (not null) for an anonymous CHECK
                     name = check.`$name`().last()?.takeIf { it.isNotBlank() },
                     conditionText = postgres.render(check.`$condition`()),
+                    sourceText = sourceOf(check),
                 )
             }
 

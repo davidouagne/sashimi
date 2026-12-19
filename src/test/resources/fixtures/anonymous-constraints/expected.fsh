@@ -36,18 +36,15 @@ Characteristics: #can-be-target
 
 Invariant: chk-a-0
 Description: "a > 0"
-Expression: "true"
-Severity: #error
+Severity: #warning
 
 
 Invariant: chk-b-0
 Description: "b > 0"
-Expression: "true"
-Severity: #error
+Severity: #warning
 
 
 Invariant: chk-id-is-not-null
 Description: "id IS NOT NULL"
-Expression: "true"
-Severity: #error
+Severity: #warning
 
