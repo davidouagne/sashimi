@@ -70,6 +70,20 @@ camelCase (e.g. `BEGINN` becomes `beginn`). The fixtures under
 
 One `StructureDefinition-<id>.fsh` file is written per table found in the DDL.
 
+Sashimi applies `ALTER TABLE … ADD [CONSTRAINT name] …` for `PRIMARY KEY`,
+`UNIQUE`, `FOREIGN KEY` and `CHECK` in file order, including grouped
+`ADD (CONSTRAINT …, CONSTRAINT …)` and comma-separated `ADD …, ADD …`
+actions. PostgreSQL exports can use `ALTER TABLE [IF EXISTS] [ONLY] name [*]`.
+MySQL's `ADD CONSTRAINT` may omit the constraint name. A constraint name can
+also be a keyword such as `primary`, except `check`, which jOOQ rejects.
+`ALTER TABLE IF NOT EXISTS` is not valid SQL and is ignored.
+The table must already have a `CREATE TABLE` in the same file with the
+same schema qualification, including when the ALTER uses `IF EXISTS`.
+Foreign keys can reference tables outside the file. A missing or premature
+target or a second primary key triggers a warning without changing the exit
+code. Other ALTER actions are ignored without a diagnostic and do not
+affect the exit code.
+
 For all dialects, Sashimi ignores Oracle constraint states (`ENABLE`, `DISABLE`,
 `VALIDATE`, `NOVALIDATE`, `RELY`, `NORELY`), `USING INDEX <name>`,
 `TABLESPACE <name>`, `LOGGING` and `NOLOGGING` in table and index definitions.
@@ -124,7 +138,8 @@ fixtures are also the project's reference examples — see
 `os-kern-fall/` / `os-mup-messungen/` for real-world schemas with foreign
 keys and CHECK constraints.
 
-An optional `cleaned.sql` supplies the hand-cleaned reference for an export.
+An optional `cleaned.sql` supplies equivalent reference SQL, for example
+with physical clauses removed or constraints declared inline.
 Both SQL files must parse without skipped statements and produce identical
 tables. Each additional table in such a fixture has an `expected-<id>.fsh`
 reference file. See `oracle-dbms-metadata/`.
