@@ -205,10 +205,19 @@ class SashimiMainTest {
     fun `index options are not mistaken for names but quoted keywords are names`() {
         val parser = SqlTableParser()
         val prefix = "CREATE TABLE T (id INT, PRIMARY KEY (id) USING INDEX"
-        val warnings = parserMessages(Level.WARNING) { parser.parse("""$prefix TABLESPACE "DATA");""") }
-        assertTrue(warnings.isEmpty(), warnings.toString())
+        for (option in listOf("""TABLESPACE "DATA"""", "MAXTRANS 255")) {
+            val warnings = parserMessages(Level.WARNING) { parser.parse("$prefix $option);") }
+            assertTrue(warnings.isEmpty(), warnings.toString())
+        }
         val quoted = parserMessages(Level.WARNING) { assertEquals(1, parser.parse("""$prefix "ENABLE");""").size) }
         assertEquals(listOf("Ignored Oracle physical clauses: USING INDEX"), quoted)
+    }
+
+    @Test
+    fun `a MySQL inline index name is not a constraint state`() {
+        val sql = "CREATE TABLE T (id INT, INDEX enable (id));"
+        val warnings = parserMessages(Level.WARNING) { SqlTableParser().parse(sql, "MYSQL") }
+        assertTrue(warnings.isEmpty(), warnings.toString())
     }
 
     private val simpleDdl =
