@@ -27,7 +27,7 @@ src/main/kotlin/fr/aphp/sashimi/
 │   └── SqlTableParser.kt             # jOOQ DDL parser → List<SqlTable>
 ├── mapper/
 │   ├── StructureDefinitionMapper.kt  # SqlTable → HAPI StructureDefinition
-│   ├── InvariantText.kt              # Raw CHECK condition text → FSH invariant text
+│   ├── InvariantText.kt              # CHECK rendering → anonymous keys, fallback text
 │   └── NamingConventions.kt          # snake_case → PascalCase/camelCase/kebab-case
 └── writer/
     └── FshWriter.kt                  # StructureDefinition → FSH text
@@ -83,6 +83,10 @@ Foreign keys can reference tables outside the file. A missing or premature
 target or a second primary key triggers a warning without changing the exit
 code. Other ALTER actions are ignored without a diagnostic and do not
 affect the exit code.
+
+CHECK invariants document the original SQL condition with `Severity: #warning`.
+They omit `Expression` until FHIRPath translation is available. A CHECK of
+the form `column IS NOT NULL` still makes the column mandatory.
 
 For all dialects, Sashimi ignores Oracle constraint states (`ENABLE`, `DISABLE`,
 `VALIDATE`, `NOVALIDATE`, `RELY`, `NORELY`), `USING INDEX <name>`,

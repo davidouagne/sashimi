@@ -18,6 +18,7 @@ import org.hl7.fhir.r4.model.StructureDefinition
 import org.hl7.fhir.r4.model.StructureDefinition.StructureDefinitionKind
 import org.hl7.fhir.r4.model.StructureDefinition.TypeDerivationRule
 import org.hl7.fhir.r4.model.Type
+import org.slf4j.LoggerFactory
 
 /** Common base for validation failures detected during mapping (see #11, #14). */
 abstract class MappingValidationException(
@@ -53,6 +54,18 @@ data class MappingResult(
     val successes: List<StructureDefinition>,
     val failures: List<TableMappingFailure>,
 )
+
+private val log = LoggerFactory.getLogger(StructureDefinitionMapper::class.java)
+
+// Fall back to the rendered condition rather than fail the table (ADR-0005).
+private fun invariantDescription(
+    key: String,
+    sourceText: String?,
+    normalizedCondition: String,
+): String =
+    sourceText ?: normalizedCondition.also {
+        log.debug("CHECK source unavailable for {}, using rendered SQL", key)
+    }
 
 /**
  * Transforms each [SqlTable] (already fully resolved by
@@ -206,9 +219,8 @@ class StructureDefinitionMapper {
                     addConstraint(
                         ElementDefinition.ElementDefinitionConstraintComponent().apply {
                             this.key = key
-                            severity = ElementDefinition.ConstraintSeverity.ERROR
-                            human = normalizedCondition
-                            expression = "true"
+                            severity = ElementDefinition.ConstraintSeverity.WARNING
+                            human = invariantDescription(key, check.sourceText, normalizedCondition)
                         },
                     )
                 }

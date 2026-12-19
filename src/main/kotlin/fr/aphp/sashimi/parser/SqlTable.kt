@@ -41,11 +41,11 @@ data class SqlUniqueKey(
 )
 
 /**
- * [conditionText] is the raw, dialect-faithful jOOQ rendering of the CHECK
- * condition (before FSH normalization — whitespace/parentheses/camelCase,
- * done by [fr.aphp.sashimi.mapper.InvariantText] on the mapper side).
+ * [sourceText] preserves the DDL condition for documentation. [conditionText] is
+ * the PostgreSQL rendering retained for stable anonymous keys and fallback text.
  */
 data class SqlCheckConstraint(
     val name: String?,
     val conditionText: String,
+    val sourceText: String? = null,
 )

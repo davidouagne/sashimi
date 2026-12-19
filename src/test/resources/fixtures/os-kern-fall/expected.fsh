@@ -410,211 +410,176 @@ Characteristics: #can-be-target
 
 
 Invariant: b-dt-bit-1139320821
-Description: "suppressInformation IN (0, 1)"
-Expression: "true"
-Severity: #error
+Description: "SUPPRESS_INFORMATION IN (0,1)"
+Severity: #warning
 
 
 Invariant: b-dt-bit-1391092559
-Description: "statistik IN (0, 1)"
-Expression: "true"
-Severity: #error
+Description: "STATISTIK IN (0,1)"
+Severity: #warning
 
 
 Invariant: b-dt-bit-139947068
-Description: "satisfactionSurvey IN (0, 1)"
-Expression: "true"
-Severity: #error
+Description: "SATISFACTION_SURVEY IN (0,1)"
+Severity: #warning
 
 
 Invariant: b-dt-bit-1706657627
-Description: "sealed IN (0, 1)"
-Expression: "true"
-Severity: #error
+Description: "SEALED IN (0,1)"
+Severity: #warning
 
 
 Invariant: b-dt-bit-836431922
-Description: "isidentified IN (0, 1)"
-Expression: "true"
-Severity: #error
+Description: "ISIDENTIFIED IN (0,1)"
+Severity: #warning
 
 
 Invariant: b-dt-date-1089066878
-Description: "date_trunc('day', umgemeldet) = umgemeldet"
-Expression: "true"
-Severity: #error
+Description: "TRUNC(UMGEMELDET)=UMGEMELDET"
+Severity: #warning
 
 
 Invariant: b-dt-date-1327138343
-Description: "date_trunc('day', monatsbuchung) = monatsbuchung"
-Expression: "true"
-Severity: #error
+Description: "TRUNC(MONATSBUCHUNG)=MONATSBUCHUNG"
+Severity: #warning
 
 
 Invariant: b-dt-date-1794704147
-Description: "date_trunc('day', arbeitsunfaehigBis) = arbeitsunfaehigBis"
-Expression: "true"
-Severity: #error
+Description: "TRUNC(ARBEITSUNFAEHIG_BIS)=ARBEITSUNFAEHIG_BIS"
+Severity: #warning
 
 
 Invariant: b-dt-date-256052664
-Description: "date_trunc('day', einreisedatum) = einreisedatum"
-Expression: "true"
-Severity: #error
+Description: "TRUNC(EINREISEDATUM)=EINREISEDATUM"
+Severity: #warning
 
 
 Invariant: b-dt-date-541975750
-Description: "date_trunc('day', accidentdate) = accidentdate"
-Expression: "true"
-Severity: #error
+Description: "TRUNC(ACCIDENTDATE)=ACCIDENTDATE"
+Severity: #warning
 
 
 Invariant: b-dt-date-876830750
-Description: "date_trunc('day', wunschtermin) = wunschtermin"
-Expression: "true"
-Severity: #error
+Description: "TRUNC(WUNSCHTERMIN)=WUNSCHTERMIN"
+Severity: #warning
 
 
 Invariant: ch10-fall
-Description: "vorstAdat < aufndat"
-Expression: "true"
-Severity: #error
+Description: "vorst_adat < aufndat"
+Severity: #warning
 
 
 Invariant: ch11-fall
-Description: "((neugeborenes = 'J' AND aufndat <= entldat) OR (neugeborenes = 'N' AND aufndat < entldat))"
-Expression: "true"
-Severity: #error
+Description: "(neugeborenes = 'J' and aufndat <= entldat)or (neugeborenes = 'N' and aufndat <entldat)"
+Severity: #warning
 
 
 Invariant: ch12-fall
 Description: "einreise = 'J'"
-Expression: "true"
-Severity: #error
+Severity: #warning
 
 
 Invariant: ch15-fall
-Description: "(beharztid IS NULL OR beharztmaid IS NULL)"
-Expression: "true"
-Severity: #error
+Description: "BEHARZTID is null or BEHARZTMAID is null"
+Severity: #warning
 
 
 Invariant: ch17-fall
-Description: "(falltyp <> 0 OR (vorstAdat IS NULL AND aufndat IS NULL AND aktstatnr IS NULL))"
-Expression: "true"
-Severity: #error
+Description: "Falltyp != 0 OR (vorst_adat IS NULL AND AUFNDAT IS NULL AND AKTSTATNR IS NULL)"
+Severity: #warning
 
 
 Invariant: ch18-fall
-Description: "termin IN ('B', 'U')"
-Expression: "true"
-Severity: #error
+Description: "termin in ('B', 'U')"
+Severity: #warning
 
 
 Invariant: ch1-fall
-Description: "(aktstatnr <> 10 OR vorstAdat IS NOT NULL)"
-Expression: "true"
-Severity: #error
+Description: "aktstatnr != 10 or vorst_adat is not null"
+Severity: #warning
 
 
 Invariant: ch20-fall
-Description: "date_trunc('month', monatsbuchung) = monatsbuchung"
-Expression: "true"
-Severity: #error
+Description: "trunc ( monatsbuchung , 'MM') = monatsbuchung"
+Severity: #warning
 
 
 Invariant: ch21-fall
-Description: "NOT (einreise IS NULL AND einreisedatum IS NOT NULL)"
-Expression: "true"
-Severity: #error
+Description: "Not (EINREISE Is NULL And EINREISEDATUM Is Not NULL)"
+Severity: #warning
 
 
 Invariant: ch22-fall
-Description: "(entlfaehigid IN ('2', '4') OR arbeitsunfaehigBis IS NULL)"
-Expression: "true"
-Severity: #error
+Description: "ENTLFAEHIGID IN ('2','4') OR ARBEITSUNFAEHIG_BIS IS NULL"
+Severity: #warning
 
 
 Invariant: ch3-fall
-Description: "(date_trunc('minute', aufndat) = aufndat AND date_trunc('minute', entldat) = entldat AND date_trunc('minute', vorstAdat) = vorstAdat)"
-Expression: "true"
-Severity: #error
+Description: "trunc(aufndat,'MI') = aufndat and trunc(entldat,'MI') = entldat and trunc(vorst_adat, 'MI') = vorst_adat"
+Severity: #warning
 
 
 Invariant: ch4-fall
-Description: "(fallnr <> '0' AND (fallnr IS NOT NULL OR falltyp NOT IN (1, 2, 5)))"
-Expression: "true"
-Severity: #error
+Description: "fallnr != '0' and (fallnr is not null or falltyp not in (1,2,5))"
+Severity: #warning
 
 
 Invariant: ch5-fall
-Description: "((falltyp = 3 AND stornoDatum IS NOT NULL AND stornoUserid IS NOT NULL AND cancellationtype IS NOT NULL) OR (falltyp <> 3 AND stornoDatum IS NULL AND stornoUserid IS NULL AND cancellationtype IS NULL))"
-Expression: "true"
-Severity: #error
+Description: "(falltyp = 3 and storno_datum is not null and storno_userid is not null and cancellationtype is not null) or (falltyp != 3 and storno_datum is null and storno_userid is null and cancellationtype is null)"
+Severity: #warning
 
 
 Invariant: ch8-fall
-Description: "((falltyp = 2 AND entldat IS NOT NULL AND aufndat IS NOT NULL) OR falltyp <> 2)"
-Expression: "true"
-Severity: #error
+Description: "falltyp = 2 and entldat is not null and aufndat is not null or falltyp != 2"
+Severity: #warning
 
 
 Invariant: ch9-fall
-Description: "neugeborenes IN ('J', 'N')"
-Expression: "true"
-Severity: #error
+Description: "neugeborenes in ('J','N')"
+Severity: #warning
 
 
 Invariant: sys-c00108111
-Description: "\"fallid\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"FALLID\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00108112
-Description: "\"persnr\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"PERSNR\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00108113
-Description: "\"mandantid\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"MANDANTID\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00108114
-Description: "\"neugeborenes\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"NEUGEBORENES\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00108115
-Description: "\"statistik\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"STATISTIK\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00108116
-Description: "\"medicalcasetype\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"MEDICALCASETYPE\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00108117
-Description: "\"medicalcasestaytype\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"MEDICALCASESTAYTYPE\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00108118
-Description: "\"casemark\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"CASEMARK\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00108119
-Description: "\"caseadmissionmode\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"CASEADMISSIONMODE\" IS NOT NULL"
+Severity: #warning
 

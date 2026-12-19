@@ -180,25 +180,21 @@ Characteristics: #can-be-target
 
 
 Invariant: sys-c00121080
-Description: "\"wertid\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"WERTID\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00121081
-Description: "\"zeitpunkt\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"ZEITPUNKT\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00121082
-Description: "\"befundartid\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"BEFUNDARTID\" IS NOT NULL"
+Severity: #warning
 
 
 Invariant: sys-c00121083
-Description: "\"measurementstatusid\" IS NOT NULL"
-Expression: "true"
-Severity: #error
+Description: "\"MEASUREMENTSTATUSID\" IS NOT NULL"
+Severity: #warning
 

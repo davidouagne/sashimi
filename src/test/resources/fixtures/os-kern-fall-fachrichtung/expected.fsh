@@ -40,6 +40,5 @@ Characteristics: #can-be-target
 
 Invariant: ch1-fall-fachrichtung
 Description: "beginn <= ende"
-Expression: "true"
-Severity: #error
+Severity: #warning
 
