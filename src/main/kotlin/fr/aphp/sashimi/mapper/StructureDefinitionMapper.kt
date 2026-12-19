@@ -161,10 +161,10 @@ class StructureDefinitionMapper {
         }
         return targets.values.map { target ->
             logicalModel(target.table, STUB_DESCRIPTION).apply {
-                differential.addElement(leafElement(name, "Base", null, min = 0).apply { max = "*" })
+                differential.addElement(rootElement(name))
                 target.columns.forEach { (column, source) ->
-                    val text = ColumnText(source.name).column(target.table)
-                    differential.addElement(leafElement("$name.$column", source.type, text))
+                    val text = ColumnTexts(source.name).column(target.table)
+                    differential.addElement(createElement("$name.$column", source.type, text))
                 }
             }
         }
@@ -190,13 +190,7 @@ class StructureDefinitionMapper {
 
         // Root element + CHECK invariants
         val rootEl =
-            ElementDefinition().apply {
-                id = sdName
-                path = sdName
-                min = 0
-                max = "*"
-                addType(TypeRefComponent().apply { code = "Base" })
-
+            rootElement(sdName).apply {
                 var anonymousCheckIndex = 0
                 val seenCheckKeys = mutableSetOf<String>()
                 table.checks.forEach { check ->
@@ -235,7 +229,7 @@ class StructureDefinitionMapper {
         // One or more ElementDefinitions per column (BackboneElement + children if the column
         // carries at least one fact), context precomputed in a single pass
         buildColumnContexts(table).forEach { context ->
-            buildColumnElements(context, sdName, table.name).forEach { sd.differential.addElement(it) }
+            buildColumnElements(context, sdName).forEach { sd.differential.addElement(it) }
         }
         return sd
     }
@@ -244,6 +238,7 @@ class StructureDefinitionMapper {
 
     /** All facts about a column (cardinality, PK, FK, unique) resolved in a single pass over [SqlTable]. */
     private data class ColumnContext(
+        val tableName: String,
         val column: SqlColumn,
         val fhirType: String,
         val min: Int,
@@ -257,6 +252,7 @@ class StructureDefinitionMapper {
         table.columns.map { column ->
             val forcedNotNull = column.name in table.notNullColumns
             ColumnContext(
+                tableName = table.name,
                 column = column,
                 fhirType = sqlTypeToFhirType(column.sqlType, table.dateIncludesTime),
                 min = if (forcedNotNull || !column.nullable) 1 else 0,
@@ -279,12 +275,11 @@ class StructureDefinitionMapper {
     private fun buildColumnElements(
         context: ColumnContext,
         parentPath: String,
-        table: String,
     ): List<ElementDefinition> {
         val column = context.column
         val elementPath = "$parentPath.${column.name.toCamelCase()}"
-        val text = ColumnText(column.name)
-        val columnText = text.column(table, column.comment)
+        val texts = ColumnTexts(column.name)
+        val columnText = texts.column(context.tableName, column.comment)
         val hasFacts =
             context.isPrimaryKey ||
                 context.foreignKeys.isNotEmpty() ||
@@ -309,7 +304,7 @@ class StructureDefinitionMapper {
         // element — omitted on an FK column, whose `.fkN.reference`(s) already play that role
         // (see resolution #21).
         if (context.foreignKeys.isEmpty()) {
-            elements += buildPrimitiveElement(context, "$elementPath.value", text.value)
+            elements += buildPrimitiveElement(context, "$elementPath.value", texts.value)
         }
 
         // Every fact below is known at mapping time (resolved from the DDL) and constant for every
@@ -318,37 +313,38 @@ class StructureDefinitionMapper {
         // `.value` and `.fkN.reference` remain without a fixed value: those are per-record data,
         // not schema facts.
         if (context.isPrimaryKey) {
-            elements += leafElement("$elementPath.isPrimaryKey", "boolean", text.primaryKey, BooleanType(true))
+            elements += createElement("$elementPath.isPrimaryKey", "boolean", texts.primaryKey, BooleanType(true))
         }
 
         context.uniqueKey?.let {
             val fixedName = StringType(uniqueKeyName(it))
-            elements += leafElement("$elementPath.uniqueKeyName", "string", text.uniqueKey, fixedName)
+            elements += createElement("$elementPath.uniqueKeyName", "string", texts.uniqueKey, fixedName)
         }
 
         if (column.precision > 0) {
-            elements += leafElement("$elementPath.precision", "integer", text.precision, IntegerType(column.precision))
+            val precision = IntegerType(column.precision)
+            elements += createElement("$elementPath.precision", "integer", texts.precision, precision)
         }
 
         if (column.scale > 0) {
-            elements += leafElement("$elementPath.scale", "integer", text.scale, IntegerType(column.scale), min = 0)
+            elements += createElement("$elementPath.scale", "integer", texts.scale, IntegerType(column.scale), min = 0)
         }
 
         context.foreignKeys.forEachIndexed { index, fk ->
-            val fkText = ForeignKeyText(fk)
             val fkPath = "$elementPath.fk${index + 1}"
             val targetSdName = fk.targetTable.toPascalCase()
+            val fkTexts = ForeignKeyTexts(fk, targetSdName)
             // Target column *positionally* matching the local column (see ticket #10:
             // localColumns[i] <-> targetColumns[i], not the cartesian product of the two lists).
             val targetColumnName = fk.targetColumns[fk.localColumns.indexOf(column.name)].toCamelCase()
 
-            elements += leafElement(fkPath, "BackboneElement", fkText.group)
+            elements += createElement(fkPath, "BackboneElement", fkTexts.foreignKey)
             elements +=
-                leafElement("$fkPath.reference", "Reference", fkText.reference).apply {
+                createElement("$fkPath.reference", "Reference", fkTexts.reference).apply {
                     typeFirstRep.addTargetProfile(targetSdName)
                 }
             val fixedTarget = StringType(targetColumnName)
-            elements += leafElement("$fkPath.targetColumn", "string", fkText.targetColumn, fixedTarget)
+            elements += createElement("$fkPath.targetColumn", "string", fkTexts.targetColumn, fixedTarget)
         }
 
         return elements
@@ -371,10 +367,10 @@ class StructureDefinitionMapper {
         }
     }
 
-    private fun leafElement(
+    private fun createElement(
         path: String,
         typeCode: String,
-        text: ElementText?,
+        text: ElementText,
         fixed: Type? = null,
         min: Int = 1,
     ): ElementDefinition =
@@ -384,7 +380,7 @@ class StructureDefinitionMapper {
             this.min = min
             max = "1"
             addType(TypeRefComponent().apply { code = typeCode })
-            text?.applyTo(this)
+            text.applyTo(this)
             fixed?.let { this.fixed = it }
         }
 
@@ -469,6 +465,16 @@ private fun logicalModel(
         addExtension(Extension(EXT_CHARACTERISTICS, CodeType("can-be-target")))
     }
 
+/** The root element of a Logical Model. SUSHI builds its text from the model's Title and Description. */
+private fun rootElement(sdName: String): ElementDefinition =
+    ElementDefinition().apply {
+        id = sdName
+        path = sdName
+        min = 0
+        max = "*"
+        addType(TypeRefComponent().apply { code = "Base" })
+    }
+
 /** Use the declared UNIQUE name or derive one from its columns (e.g. code -> uq-code). */
 private fun uniqueKeyName(uniqueKey: SqlUniqueKey): String =
     uniqueKey.name
@@ -491,16 +497,16 @@ private class StubTarget(
         fk: SqlForeignKey,
         fhirType: (SqlColumn) -> String,
     ) {
-        val columns = source.columns.associateBy { it.name }
+        val sourceColumns = source.columns.associateBy { it.name }
         for ((local, target) in fk.localColumns.zip(fk.targetColumns)) {
-            val column = columns[local]
+            val column = sourceColumns[local]
             if (column == null) {
                 log.warn("Unknown column ${source.name}.$local: no stub element for $table.$target")
                 continue
             }
             val camel = target.toCamelCase()
             val type = fhirType(column)
-            val firstLocalType = this.columns.putIfAbsent(camel, Column(target, type))?.type
+            val firstLocalType = columns.putIfAbsent(camel, Column(target, type))?.type
             if (firstLocalType != null && firstLocalType != type && warned.add(camel)) {
                 log.warn("Conflicting types for $table.$target: keeping $firstLocalType, ignoring $type")
             }

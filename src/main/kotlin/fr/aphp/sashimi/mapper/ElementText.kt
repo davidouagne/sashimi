@@ -13,7 +13,7 @@ internal data class ElementText(
     }
 }
 
-internal class ColumnText(
+internal class ColumnTexts(
     private val name: String,
 ) {
     fun column(
@@ -33,13 +33,13 @@ internal class ColumnText(
     val scale get() = ElementText("Numeric scale", "Numeric scale of column $name.")
 }
 
-internal class ForeignKeyText(
+internal class ForeignKeyTexts(
     fk: SqlForeignKey,
+    targetSdName: String,
 ) {
     private val columns = fk.localColumns.joinToString(", ")
     private val target = fk.targetTable
-    val group =
-        ElementText("Foreign key to ${target.toPascalCase()}", "Foreign key from column $columns to table $target.")
+    val foreignKey = ElementText("Foreign key to $targetSdName", "Foreign key from column $columns to table $target.")
     val reference = ElementText("Referenced row of $target", "Row of the referenced table $target.")
     val targetColumn =
         ElementText(
