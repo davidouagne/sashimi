@@ -8,6 +8,45 @@ import org.junit.jupiter.api.TestFactory
 class SqlTableParserTest {
     private val parser = SqlTableParser()
 
+    @TestFactory
+    fun `table and column comments follow resolved identifier case and quoting`() =
+        listOf(
+            Triple("\"OS_KERN\".\"T\" (\"ENDE\" DATE)", "OS_KERN.T.ENDE", true),
+            Triple("OS_KERN.T (ENDE DATE)", "\"OS_KERN\".\"T\".\"ENDE\"", true),
+            Triple("\"OS_KERN\".\"T\" (\"ENDE\" DATE)", "\"OS_KERN\".\"T\".\"ENDE\"", true),
+            Triple("OS_KERN.T (ENDE DATE)", "OS_KERN.T.ENDE", true),
+            Triple("os_kern.t (ende DATE)", "OS_KERN.T.ENDE", true),
+            Triple("\"os_kern\".\"t\" (\"ENDE\" DATE)", "OS_KERN.T.ENDE", false),
+            Triple("OS_KERN.T (ENDE DATE)", "T.ENDE", false),
+        ).map { (declaration, column, matches) ->
+            dynamicTest("$declaration with comments on $column") {
+                val sql =
+                    """
+                    CREATE TABLE $declaration;
+                    COMMENT ON TABLE ${column.substringBeforeLast('.')} IS 't';
+                    COMMENT ON COLUMN $column IS 'c';
+                    """.trimIndent()
+                val table = parser.parse(sql).single()
+                assertEquals(if (matches) "t" else null, table.comment)
+                assertEquals(if (matches) "c" else null, table.columns.single().comment)
+            }
+        }
+
+    @Test
+    fun `first matching comment wins without conflating quoted column case`() {
+        val sql =
+            """
+            CREATE TABLE T (ENDE DATE, "ende" DATE);
+            COMMENT ON TABLE "T" IS 'first';
+            COMMENT ON TABLE T IS 'later';
+            COMMENT ON COLUMN "T"."ENDE" IS 'first';
+            COMMENT ON COLUMN T.ENDE IS 'later';
+            """.trimIndent()
+        val table = parser.parse(sql).single()
+        assertEquals("first", table.comment)
+        assertEquals(listOf("first", null), table.columns.map { it.comment })
+    }
+
     @Test
     fun `conditional PostgreSQL additions resolve the table after IF EXISTS and optional ONLY`() {
         val sql =
