@@ -10,6 +10,9 @@ import org.eclipse.microprofile.config.ConfigProvider
 import org.slf4j.LoggerFactory
 import picocli.CommandLine
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.util.concurrent.Callable
 
 @QuarkusMain
@@ -67,6 +70,15 @@ class TranscribeCommand : Callable<Int> {
     lateinit var dialect: String
 
     @CommandLine.Option(
+        names = ["--stub-missing-targets"],
+        description = [
+            "Generate minimal models for missing foreign key targets.",
+            "Existing files are never overwritten by a stub.",
+        ],
+    )
+    var stubMissingTargets = false
+
+    @CommandLine.Option(
         names = ["-h", "--help", "-?", "-help"],
         usageHelp = true,
         description = [
@@ -84,6 +96,8 @@ class TranscribeCommand : Callable<Int> {
                 "  --dialect DIALECT               SQL dialect for parsing and type mapping.\n" +
                 "                                  Supported values: POSTGRES | MYSQL | ORACLE | DEFAULT.\n" +
                 "                                  [default: DEFAULT]\n" +
+                "  --stub-missing-targets          Generate minimal models for missing foreign key targets.\n" +
+                "                                  Existing files are never overwritten by a stub.\n" +
                 "  -h, --help, -?, -help           Show this message and exit.\n" +
                 "\n" +
                 "Examples:\n" +
@@ -107,7 +121,7 @@ class TranscribeCommand : Callable<Int> {
         }
 
         log.info("Parsing SQL: $input (dialect=$dialect)")
-        val (tables, skippedStatements) = sqlTableParser.parseWithDiagnostics(input.readText(), dialect)
+        val (tables, skippedStatements, skippedTables) = sqlTableParser.parseWithDiagnostics(input.readText(), dialect)
         log.info("${tables.size} table(s) detected")
 
         val result = structureDefinitionMapper.map(tables)
@@ -132,6 +146,21 @@ class TranscribeCommand : Callable<Int> {
             val outputFile = "${outputDir + File.separator}StructureDefinition-${sd.id}.fsh"
             File(outputFile).writeText(fsh)
             log.info("FSH generated: $outputFile")
+        }
+
+        if (stubMissingTargets) {
+            val written =
+                structureDefinitionMapper.mapMissingTargets(tables, skippedTables).mapNotNull { stub ->
+                    val file = File(outputDir, "StructureDefinition-${stub.id}.fsh")
+                    try {
+                        Files.writeString(file.toPath(), fshWriter.write(stub, isStub = true), CREATE_NEW)
+                        file.name
+                    } catch (_: FileAlreadyExistsException) {
+                        log.info("Skipping existing stub file: {}", file)
+                        null
+                    }
+                }
+            if (written.isNotEmpty()) log.info("Generated stubs: {}", written.joinToString())
         }
 
         return if (skippedStatements || result.failures.isNotEmpty()) 1 else 0

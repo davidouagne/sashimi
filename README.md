@@ -67,6 +67,7 @@ camelCase (e.g. `BEGINN` becomes `beginn`). The fixtures under
 | `-i`, `--input`  | ✅           | —                                  | SQL DDL file to transcribe (`CREATE TABLE`) |
 | `-o`, `--output` | ❌           | the input file's folder           | **Folder** where the generated `.fsh` files are written (one per table) |
 | `--dialect`      | ❌           | `DEFAULT`                          | SQL dialect: `POSTGRES`, `MYSQL`, `ORACLE`, `DEFAULT` |
+| `--stub-missing-targets` | ❌ | — | Generate a minimal Logical Model for each foreign key target missing from the input. Existing files are never overwritten by a stub. |
 
 One `StructureDefinition-<id>.fsh` file is written per table found in the DDL.
 

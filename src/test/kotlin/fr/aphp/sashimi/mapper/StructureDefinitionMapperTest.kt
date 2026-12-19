@@ -2,6 +2,7 @@ package fr.aphp.sashimi.mapper
 
 import fr.aphp.sashimi.parser.SqlCheckConstraint
 import fr.aphp.sashimi.parser.SqlColumn
+import fr.aphp.sashimi.parser.SqlForeignKey
 import fr.aphp.sashimi.parser.SqlTable
 import fr.aphp.sashimi.parser.SqlUniqueKey
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -14,6 +15,36 @@ import org.junit.jupiter.api.Test
  */
 class StructureDefinitionMapperTest {
     private val mapper = StructureDefinitionMapper()
+
+    @Test
+    fun `missing targets combine composite keys in reference order retaining the first type`() {
+        val first =
+            tableWithChecks().copy(
+                columns =
+                    listOf(
+                        SqlColumn("A", "VARCHAR", 12, 0, 0, true, null),
+                        SqlColumn("B", "DATE", 0, 0, 0, true, null),
+                    ),
+                dateIncludesTime = true,
+                foreignKeys = listOf(SqlForeignKey(listOf("B", "A"), "M", listOf("START_DATE", "CODE"))),
+            )
+        val second =
+            first.copy(
+                name = "U",
+                foreignKeys =
+                    listOf(
+                        SqlForeignKey(listOf("A", "B"), "M", listOf("START_DATE", "END_DATE")),
+                        SqlForeignKey(listOf("A"), "t", listOf("A")),
+                    ),
+            )
+        val stub = mapper.mapMissingTargets(listOf(first, second)).single()
+        assertEquals(
+            listOf("M.startDate" to "dateTime", "M.code" to "string", "M.endDate" to "dateTime"),
+            stub.differential.element
+                .drop(1)
+                .map { it.path to it.type.single().code },
+        )
+    }
 
     @Test
     fun `DATE maps to dateTime for Oracle and date for the default dialect`() {

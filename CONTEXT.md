@@ -16,6 +16,7 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 ## FHIR-side vocabulary
 
 - **Logical Model**: the FHIR StructureDefinition produced for one SQL Table (`kind = logical`, `derivation = specialization`).
+- **Stub Logical Model**: a minimal Logical Model for a foreign key target table missing from the input DDL. It contains only the referenced columns, in first-reference order. Each takes its FHIR type from the first corresponding local column.
 - **Invariant**: an `ElementDefinition.constraint` on the Logical Model's root element. It documents the original SQL CHECK condition with severity `#warning` and no executable expression. See [ADR-0005](docs/adr/0005-document-check-invariants.md).
 - **Backbone Element**: an ElementDefinition whose FHIR type is `BackboneElement` rather than a primitive/complex FHIR type, itself carrying nested child ElementDefinitions. Wraps a SQL Column's own element whenever that column carries at least one structural fact (Primary Key membership, Foreign Key participation, Unique Key membership, numeric precision) — replaced the extension-based representation used before [wayfinder map #18](https://github.com/davidouagne/sashimi/issues/18) (see `docs/adr/0001-backbone-element-over-extensions-for-column-facts.md` and `docs/backbone-element-migration-spec.md`).
 

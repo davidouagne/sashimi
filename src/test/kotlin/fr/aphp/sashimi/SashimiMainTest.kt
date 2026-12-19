@@ -14,6 +14,133 @@ import java.util.logging.Level
 import java.util.logging.LogRecord
 
 class SashimiMainTest {
+    @Test
+    fun `missing targets are generated only on request`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        input.writeText("CREATE TABLE T (ID NUMBER(38,0), FOREIGN KEY (ID) REFERENCES OS_KERN.ORGAEBENE (OEBENEID));")
+        val stub = File(dir, "StructureDefinition-os-kern-orgaebene.fsh")
+        assertEquals(0, newCommand(input).call())
+        assertFalse(stub.exists())
+        val command = picocli.CommandLine(newCommand(input))
+        assertEquals(0, command.execute("-i", input.path, "--stub-missing-targets"))
+        val fsh = stub.readText()
+        assertTrue("// Stub" in fsh)
+        assertTrue("Reference(OsKernOrgaebene)" in File(dir, "StructureDefinition-t.fsh").readText())
+        assertEquals(
+            listOf(
+                "Logical: OsKernOrgaebene",
+                "Parent: Base",
+                "Id: os-kern-orgaebene",
+                "Title: \"OS_KERN.ORGAEBENE\"",
+                "Description: \"Stub: referenced by a foreign key, not in the input DDL\"",
+                "Characteristics: #can-be-target",
+                "* oebeneid 1..1 decimal \"\"",
+            ),
+            fsh.lines().filterNot { it.isBlank() || it.startsWith("//") },
+        )
+    }
+
+    @Test
+    fun `a rejected CREATE TABLE is never replaced with a stub`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        for (create in listOf("CREATE GLOBAL TEMPORARY TABLE", "CREATE OR REPLACE TABLE")) {
+            input.writeText("CREATE TABLE T (ID INT REFERENCES M (ID)); $create M (ID INT ???);")
+            val command = newCommand(input).apply { stubMissingTargets = true }
+            val errors = logMessages(Level.SEVERE) { assertEquals(1, command.call()) }
+            assertTrue("for table M skipped" in errors.single(), errors.toString())
+            assertTrue(File(dir, "StructureDefinition-t.fsh").exists())
+            assertFalse(File(dir, "StructureDefinition-m.fsh").exists(), create)
+        }
+    }
+
+    @Test
+    fun `a target that fails mapping gets neither a model nor a stub`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        input.writeText(
+            """
+            CREATE TABLE T (ID INT REFERENCES M (ID));
+            CREATE TABLE M (ID INT, CHECK (ID > 0), CHECK (ID > 0));
+            """.trimIndent(),
+        )
+        assertEquals(1, newCommand(input).apply { stubMissingTargets = true }.call())
+        assertTrue(File(dir, "StructureDefinition-t.fsh").exists())
+        assertFalse(File(dir, "StructureDefinition-m.fsh").exists())
+    }
+
+    @Test
+    fun `two tables referencing one missing table share a single stub`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        input.writeText(
+            """
+            CREATE TABLE T (A INT, FOREIGN KEY (A) REFERENCES M (CODE));
+            CREATE TABLE U (B DATE, FOREIGN KEY (B) REFERENCES M (START_DATE));
+            """.trimIndent(),
+        )
+        assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
+        val stubs = dir.listFiles { file -> "Stub" in file.readText() }.orEmpty()
+        assertEquals(listOf("StructureDefinition-m.fsh"), stubs.map { it.name })
+        assertEquals(
+            listOf("* code 1..1 integer \"\"", "* startDate 1..1 date \"\""),
+            stubs.single().readLines().filter { it.startsWith("* ") },
+        )
+    }
+
+    @Test
+    fun `an unknown local column is reported instead of silently dropped from the stub`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        input.writeText("CREATE TABLE T (ID INT, FOREIGN KEY (NOPE) REFERENCES M (ID));")
+        val warnings =
+            logMessages(Level.WARNING, StructureDefinitionMapper::class.java) {
+                newCommand(input).apply { stubMissingTargets = true }.call()
+            }
+        assertTrue(warnings.any { "T.NOPE" in it && "M.ID" in it }, warnings.toString())
+    }
+
+    @Test
+    fun `existing files survive conflicts and only new stubs are reported`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        input.writeText(
+            """
+            CREATE TABLE T (A INT REFERENCES M (ID), B DATE REFERENCES M (ID), C VARCHAR(8) REFERENCES M (ID),
+                            D INT REFERENCES N (ID));
+            """.trimIndent(),
+        )
+        val existing = File(dir, "StructureDefinition-n.fsh").apply { writeText("manual") }
+        val info =
+            logMessages(Level.INFO, TranscribeCommand::class.java) {
+                val warnings =
+                    logMessages(Level.WARNING, StructureDefinitionMapper::class.java) {
+                        assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
+                    }
+                assertTrue("M.ID" in warnings.single())
+            }
+        assertEquals("manual", existing.readText())
+        assertEquals(1, info.count { existing.name in it })
+        assertEquals(1, info.count { "StructureDefinition-m.fsh" in it })
+    }
+
+    @Test
+    fun `foreign key column case can differ from its declaration`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        input.writeText("CREATE TABLE T (parent_id INT, FOREIGN KEY (PARENT_ID) REFERENCES M (ID));")
+        assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
+        assertTrue("* id 1..1 integer" in File(dir, "StructureDefinition-m.fsh").readText())
+    }
+
     private fun newCommand(
         input: File,
         output: String = "",
@@ -70,6 +197,7 @@ class SashimiMainTest {
 
     private fun logMessages(
         level: Level,
+        source: Class<*> = SqlTableParser::class.java,
         action: () -> Unit,
     ): List<String> {
         val messages = mutableListOf<String>()
@@ -83,7 +211,7 @@ class SashimiMainTest {
 
                 override fun close() = Unit
             }
-        val logger = Logger.getLogger(SqlTableParser::class.java.name)
+        val logger = Logger.getLogger(source.name)
         val previousLevel = logger.level
         logger.addHandler(handler)
         try {

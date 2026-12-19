@@ -36,9 +36,13 @@ class FshWriter {
 
     // ── Entry point ────────────────────────────────────────────────────
 
-    fun write(sd: StructureDefinition): String =
+    fun write(
+        sd: StructureDefinition,
+        isStub: Boolean = false,
+    ): String =
         buildString {
             appendLine(header)
+            if (isStub) appendLine("// Stub for a table missing from the input DDL")
             append(renderSd(sd))
         }
 
