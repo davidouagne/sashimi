@@ -33,9 +33,9 @@ class SqlTableParser {
         sql: String,
         dialectName: String = "DEFAULT",
     ): List<SqlTable> {
-        val oracle = dialectName.equals("ORACLE", ignoreCase = true)
+        val isOracle = dialectName.equals("ORACLE", ignoreCase = true)
         val dialect =
-            runCatching { if (oracle) SQLDialect.DEFAULT else SQLDialect.valueOf(dialectName.uppercase()) }
+            runCatching { if (isOracle) SQLDialect.DEFAULT else SQLDialect.valueOf(dialectName.uppercase()) }
                 .getOrElse {
                     log.warn("Unknown dialect '$dialectName', falling back to DEFAULT")
                     SQLDialect.DEFAULT
@@ -56,7 +56,7 @@ class SqlTableParser {
         val comments = queries.filterIsInstance<QOM.CommentOn>()
         return queries
             .filterIsInstance<QOM.CreateTable>()
-            .map { toSqlTable(it, comments, dateIncludesTime = oracle) }
+            .map { toSqlTable(it, comments, dateIncludesTime = isOracle) }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -120,7 +120,6 @@ class SqlTableParser {
 
         return SqlTable(
             name = table.qualifiedName.unquotedName().toString(),
-            dateIncludesTime = dateIncludesTime,
             comment = tableComment(table, comments),
             columns = columns,
             primaryKeyColumns = primaryKeyColumns,
@@ -128,6 +127,7 @@ class SqlTableParser {
             uniqueKeys = uniqueKeys,
             checks = checks,
             notNullColumns = notNullColumns,
+            dateIncludesTime = dateIncludesTime,
         )
     }
 

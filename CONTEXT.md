@@ -4,7 +4,7 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 
 ## SQL-side vocabulary
 
-- **SQL dialect** determines how the parser reads identifiers and interprets types. Oracle uses the default parser and records on each SQL Table that `DATE` includes a time, so the mapper emits `dateTime`.
+- **SQL dialect** is the source database dialect selected with `--dialect`. Sashimi uses the same jOOQ parse dialect (`DEFAULT`) for `ORACLE` and `DEFAULT`. For `ORACLE`, it also records on each SQL Table that `DATE` includes a time.
 - **SQL Table**: one `CREATE TABLE` statement — a name, a set of SQL Columns, and its constraints (Primary Key, Foreign Keys, Unique Keys, Check Constraints). May carry a table-level comment (`COMMENT ON TABLE`).
 - **SQL Column**: one column of a SQL Table — a name, a SQL type (with optional length/precision/scale), a nullability, and an optional column-level comment (`COMMENT ON COLUMN`).
 - **Primary Key**: the set of SQL Column names that uniquely identify a row in a SQL Table.
