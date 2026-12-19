@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.nio.file.Files
 
 class SashimiMainTest {
     private fun newCommand(
@@ -22,6 +23,31 @@ class SashimiMainTest {
         command.output = output
         command.dialect = dialect
         return command
+    }
+
+    @Test
+    fun `only Oracle DATE preserves time`(
+        @TempDir tempDir: File,
+    ) {
+        val input = File(tempDir, "schema.sql").apply { writeText("CREATE TABLE T (BEGINN DATE, TS TIMESTAMP);") }
+
+        fun checkTypes(
+            dialect: String,
+            expectedType: String,
+        ) {
+            val output = Files.createTempDirectory(tempDir.toPath(), dialect).toFile()
+            assertEquals(0, newCommand(input, output.path, dialect).call())
+            val fsh = File(output, "StructureDefinition-t.fsh").readText()
+            assertTrue("* beginn 0..1 $expectedType \"\"" in fsh, "$dialect: $fsh")
+            assertTrue("* ts 0..1 dateTime \"\"" in fsh, "$dialect: $fsh")
+        }
+
+        checkTypes("ORACLE", "dateTime")
+        checkTypes("oracle", "dateTime")
+        checkTypes("DEFAULT", "date")
+        checkTypes("POSTGRES", "date")
+        checkTypes("MYSQL", "date")
+        checkTypes("unknown", "date")
     }
 
     private val simpleDdl =

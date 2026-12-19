@@ -15,6 +15,7 @@ data class SqlTable(
     val uniqueKeys: List<SqlUniqueKey>,
     val checks: List<SqlCheckConstraint>,
     val notNullColumns: Set<String>,
+    val dateIncludesTime: Boolean = false,
 )
 
 /** Pure DDL fact: [nullable] is never merged with [SqlTable.notNullColumns] here. */

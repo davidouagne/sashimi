@@ -228,6 +228,7 @@ class StructureDefinitionMapper {
     /** All facts about a column (cardinality, PK, FK, unique) resolved in a single pass over [SqlTable]. */
     private data class ColumnContext(
         val column: SqlColumn,
+        val fhirType: String,
         val min: Int,
         val max: String,
         val isPrimaryKey: Boolean,
@@ -240,6 +241,7 @@ class StructureDefinitionMapper {
             val forcedNotNull = column.name in table.notNullColumns
             ColumnContext(
                 column = column,
+                fhirType = sqlTypeToFhirType(column.sqlType, table.dateIncludesTime),
                 min = if (forcedNotNull || !column.nullable) 1 else 0,
                 max = "1",
                 isPrimaryKey = column.name in table.primaryKeyColumns,
@@ -355,7 +357,7 @@ class StructureDefinitionMapper {
             path = elementPath
             min = context.min
             max = context.max
-            addType(TypeRefComponent().apply { code = sqlTypeToFhirType(column.sqlType) })
+            addType(TypeRefComponent().apply { code = context.fhirType })
             column.comment?.let { short = it }
             column.length.takeIf { it > 0 }?.let { len -> maxLengthElement = IntegerType(len) }
         }
@@ -386,7 +388,10 @@ class StructureDefinitionMapper {
 
     // ─────────────────────────────────────────────────────────────────────────
 
-    private fun sqlTypeToFhirType(sqlType: String): String =
+    private fun sqlTypeToFhirType(
+        sqlType: String,
+        dateIncludesTime: Boolean,
+    ): String =
         when (sqlType.substringBefore("(").trim()) {
             "VARCHAR", "VARCHAR2", "NVARCHAR", "NVARCHAR2",
             "CHAR", "NCHAR", "CLOB", "NCLOB", "TEXT",
@@ -395,8 +400,6 @@ class StructureDefinitionMapper {
 
             "BOOLEAN", "BOOL" -> "boolean"
 
-            "NUMBER", "NUMERIC", "DECIMAL" -> "decimal"
-
             "INTEGER", "INT", "INT4", "SMALLINT",
             "TINYINT", "INT2",
             "BINARY_INTEGER", "PLS_INTEGER",
@@ -404,11 +407,12 @@ class StructureDefinitionMapper {
 
             "BIGINT", "INT8" -> "integer64"
 
+            "NUMBER", "NUMERIC", "DECIMAL",
             "FLOAT", "REAL", "DOUBLE",
             "FLOAT8", "BINARY_FLOAT", "BINARY_DOUBLE",
             -> "decimal"
 
-            "DATE" -> "date"
+            "DATE" -> if (dateIncludesTime) "dateTime" else "date"
             "TIMESTAMP" -> "dateTime"
             "TIME", "INTERVAL" -> "string"
 

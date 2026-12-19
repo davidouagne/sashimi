@@ -8,13 +8,23 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * Cases that cannot be covered by a golden fixture (`PipelineFixtureTest` can only compare
- * pipelines that succeed): CHECK constraint key collision detection (ticket #11) makes the
- * mapping fail, so there is no "expected" FSH to compare against.
- */
 class StructureDefinitionMapperTest {
     private val mapper = StructureDefinitionMapper()
+
+    @Test
+    fun `DATE maps to dateTime for Oracle and date for the default dialect`() {
+        val column = SqlColumn("BEGINN", "DATE", 0, 0, 0, nullable = true, comment = null)
+        val table = tableWithChecks().copy(columns = listOf(column))
+
+        fun mappedType(source: SqlTable): String {
+            val model = mapper.map(listOf(source)).successes.single()
+            val element = model.differential.element.single { it.path == "T.beginn" }
+            return element.type.single().code
+        }
+
+        assertEquals("date", mappedType(table))
+        assertEquals("dateTime", mappedType(table.copy(dateIncludesTime = true)))
+    }
 
     private fun tableWithChecks(vararg checks: SqlCheckConstraint) =
         SqlTable(

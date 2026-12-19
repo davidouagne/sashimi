@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory
  * works on this domain model afterwards.
  *
  * @param sql         SQL content to parse (one or more statements separated by `;`).
- * @param dialectName jOOQ dialect name (case-insensitive). Default value: `"DEFAULT"`.
+ * @param dialectName ORACLE or a jOOQ dialect name (case-insensitive). Default value: `"DEFAULT"`.
  * @return List of [SqlTable]s described by the file's `CREATE TABLE` statements, or an empty list on a parsing error.
  */
 @ApplicationScoped
@@ -33,8 +33,9 @@ class SqlTableParser {
         sql: String,
         dialectName: String = "DEFAULT",
     ): List<SqlTable> {
+        val oracle = dialectName.equals("ORACLE", ignoreCase = true)
         val dialect =
-            runCatching { SQLDialect.valueOf(dialectName.uppercase()) }
+            runCatching { if (oracle) SQLDialect.DEFAULT else SQLDialect.valueOf(dialectName.uppercase()) }
                 .getOrElse {
                     log.warn("Unknown dialect '$dialectName', falling back to DEFAULT")
                     SQLDialect.DEFAULT
@@ -55,7 +56,7 @@ class SqlTableParser {
         val comments = queries.filterIsInstance<QOM.CommentOn>()
         return queries
             .filterIsInstance<QOM.CreateTable>()
-            .map { toSqlTable(it, comments) }
+            .map { toSqlTable(it, comments, dateIncludesTime = oracle) }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -63,6 +64,7 @@ class SqlTableParser {
     private fun toSqlTable(
         ct: QOM.CreateTable,
         comments: List<QOM.CommentOn>,
+        dateIncludesTime: Boolean,
     ): SqlTable {
         val table = ct.`$table`()
         val elements = ct.`$tableElements`()
@@ -82,21 +84,7 @@ class SqlTableParser {
                 .flatMap { pk -> pk.`$fields`().map { it.name } }
                 .toSet()
 
-        val foreignKeys: List<SqlForeignKey> =
-            elements
-                .filterIsInstance<QOM.ForeignKey>()
-                .map { fk ->
-                    SqlForeignKey(
-                        localColumns = fk.`$fields`().map { it.name },
-                        targetTable =
-                            fk
-                                .`$referencesTable`()
-                                .qualifiedName
-                                .unquotedName()
-                                .toString(),
-                        targetColumns = fk.`$referencesFields`().map { it.unqualifiedName.unquotedName().toString() },
-                    )
-                }
+        val foreignKeys = elements.filterIsInstance<QOM.ForeignKey>().map(::toSqlForeignKey)
 
         val uniqueKeys: List<SqlUniqueKey> =
             elements
@@ -132,6 +120,7 @@ class SqlTableParser {
 
         return SqlTable(
             name = table.qualifiedName.unquotedName().toString(),
+            dateIncludesTime = dateIncludesTime,
             comment = tableComment(table, comments),
             columns = columns,
             primaryKeyColumns = primaryKeyColumns,
@@ -141,6 +130,18 @@ class SqlTableParser {
             notNullColumns = notNullColumns,
         )
     }
+
+    private fun toSqlForeignKey(fk: QOM.ForeignKey): SqlForeignKey =
+        SqlForeignKey(
+            localColumns = fk.`$fields`().map { it.name },
+            targetTable =
+                fk
+                    .`$referencesTable`()
+                    .qualifiedName
+                    .unquotedName()
+                    .toString(),
+            targetColumns = fk.`$referencesFields`().map { it.unqualifiedName.unquotedName().toString() },
+        )
 
     private fun tableComment(
         table: Table<*>,

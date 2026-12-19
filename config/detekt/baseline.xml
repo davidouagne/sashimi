@@ -5,7 +5,6 @@
     <ID>CyclomaticComplexMethod:FshWriter.kt$FshWriter$private fun renderElement( el: ElementDefinition, rootPath: String, ): ElementRender</ID>
     <ID>CyclomaticComplexMethod:FshWriter.kt$FshWriter$private fun renderValue(t: Type): String</ID>
     <ID>CyclomaticComplexMethod:StructureDefinitionMapper.kt$StructureDefinitionMapper$private fun buildColumnElements( context: ColumnContext, parentPath: String, ): List&lt;ElementDefinition&gt;</ID>
-    <ID>LongMethod:SqlTableParser.kt$SqlTableParser$private fun toSqlTable( ct: QOM.CreateTable, comments: List&lt;QOM.CommentOn&gt;, ): SqlTable</ID>
     <ID>LongMethod:StructureDefinitionMapper.kt$StructureDefinitionMapper$private fun buildColumnElements( context: ColumnContext, parentPath: String, ): List&lt;ElementDefinition&gt;</ID>
     <ID>LongMethod:StructureDefinitionMapper.kt$StructureDefinitionMapper$private fun mapTable(table: SqlTable): StructureDefinition</ID>
     <ID>LongParameterList:StructureDefinitionMapper.kt$StructureDefinitionMapper$( path: String, min: Int, max: String, typeCode: String, short: String?, fixed: Type? = null, )</ID>

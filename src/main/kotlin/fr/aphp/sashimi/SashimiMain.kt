@@ -61,7 +61,7 @@ class TranscribeCommand : Callable<Int> {
 
     @CommandLine.Option(
         names = ["--dialect"],
-        description = ["SQL dialect for DDL parsing: POSTGRES | MYSQL | DEFAULT"],
+        description = ["SQL dialect: POSTGRES | MYSQL | ORACLE | DEFAULT"],
         defaultValue = "DEFAULT",
     )
     lateinit var dialect: String
@@ -81,8 +81,8 @@ class TranscribeCommand : Callable<Int> {
                 "                                  (CREATE TABLE statements).  [required]\n" +
                 "  -o, --output DIR                Output directory for generated .fsh files.\n" +
                 "                                  [default: current directory]\n" +
-                "  --dialect DIALECT               SQL dialect for DDL parsing.\n" +
-                "                                  Supported values: POSTGRES | MYSQL | DEFAULT.\n" +
+                "  --dialect DIALECT               SQL dialect for parsing and type mapping.\n" +
+                "                                  Supported values: POSTGRES | MYSQL | ORACLE | DEFAULT.\n" +
                 "                                  [default: DEFAULT]\n" +
                 "  -h, --help, -?, -help           Show this message and exit.\n" +
                 "\n" +

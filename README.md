@@ -53,10 +53,12 @@ java -jar build/*-runner.jar transcribe \
 between releases, a local build reports the last released version; released jars are on the
 [Releases page](https://github.com/davidouagne/sashimi/releases))
 
-`--dialect` changes the casing of unquoted identifiers in the output
-(e.g. `POSTGRES` folds them to lowercase, `DEFAULT` to uppercase) — the
-fixtures under `src/test/resources/fixtures/` are all generated without
-`--dialect` (so `DEFAULT`).
+During parsing, `POSTGRES` folds unquoted identifiers to lowercase and
+`DEFAULT` to uppercase. `ORACLE` parses like `DEFAULT` and changes only
+the mapping of SQL `DATE` to FHIR `dateTime`, preserving the time of day.
+The other dialects map `DATE` to `date`. FSH element names still use
+camelCase (e.g. `BEGINN` becomes `beginn`). The fixtures under
+`src/test/resources/fixtures/` use `DEFAULT`.
 
 ### Arguments (`transcribe` subcommand)
 
@@ -64,7 +66,7 @@ fixtures under `src/test/resources/fixtures/` are all generated without
 |------------------|-------------|-----------------------------------|---------------------------------------------|
 | `-i`, `--input`  | ✅           | —                                  | SQL DDL file to transcribe (`CREATE TABLE`) |
 | `-o`, `--output` | ❌           | the input file's folder           | **Folder** where the generated `.fsh` files are written (one per table) |
-| `--dialect`      | ❌           | `DEFAULT`                          | jOOQ dialect for parsing: `POSTGRES`, `MYSQL`, `DEFAULT` |
+| `--dialect`      | ❌           | `DEFAULT`                          | SQL dialect: `POSTGRES`, `MYSQL`, `ORACLE`, `DEFAULT` |
 
 One `StructureDefinition-<id>.fsh` file is written per table found in the DDL.
 
