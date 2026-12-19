@@ -60,7 +60,7 @@ class SashimiMainTest {
     ) {
         val input = File(tempDir, "schema.sql").apply { writeText("CREATE TABLE T (BEGINN DATE);") }
         val warnings =
-            parserMessages(Level.WARNING) {
+            logMessages(Level.WARNING) {
                 for (dialect in listOf("ORACLE", "oracle", "unknown")) {
                     assertEquals(0, newCommand(input, dialect = dialect).call())
                 }
@@ -68,7 +68,7 @@ class SashimiMainTest {
         assertEquals(listOf("Unknown dialect 'unknown', falling back to DEFAULT"), warnings)
     }
 
-    private fun parserMessages(
+    private fun logMessages(
         level: Level,
         action: () -> Unit,
     ): List<String> {
@@ -112,7 +112,7 @@ class SashimiMainTest {
             CREATE INDEX IX2 ON A(id) TABLESPACE "DATA" LOGGING;
             CREATE TABLE B (id INT) LOGGING;
             """.trimIndent()
-        val warnings = parserMessages(Level.WARNING) { assertEquals(3, parser.parse(clean + exported).size) }
+        val warnings = logMessages(Level.WARNING) { assertEquals(3, parser.parse(clean + exported).size) }
         assertEquals(
             listOf(
                 "Ignored Oracle physical clauses: DISABLE, LOGGING, NOLOGGING, NOVALIDATE, " +
@@ -121,7 +121,7 @@ class SashimiMainTest {
             warnings,
         )
         val noWarnings =
-            parserMessages(Level.WARNING) {
+            logMessages(Level.WARNING) {
                 val table = parser.parse(clean).single()
                 assertEquals("LOGGING", table.columns.first().name)
                 assertEquals("don't split; LOGGING", table.comment)
@@ -144,7 +144,7 @@ class SashimiMainTest {
             COMMENT ON COLUMN B.id IS 'still here';
             """.trimIndent()
         val input = File(tempDir, "schema.sql").apply { writeText(sql) }
-        val errors = parserMessages(Level.SEVERE) { assertEquals(1, newCommand(input).call()) }
+        val errors = logMessages(Level.SEVERE) { assertEquals(1, newCommand(input).call()) }
         val error = errors.single()
         assertTrue("BROKEN" in error && "skipped" in error && "[3:" in error, error)
         assertFalse('\n' in error)
@@ -166,14 +166,14 @@ class SashimiMainTest {
     @Test
     fun `state keywords in index expressions are identifiers`() {
         val sql = "CREATE TABLE T (id INT, enable INT); CREATE INDEX ix ON T (id + enable);"
-        val warnings = parserMessages(Level.WARNING) { SqlTableParser().parse(sql) }
+        val warnings = logMessages(Level.WARNING) { SqlTableParser().parse(sql) }
         assertTrue(warnings.isEmpty(), warnings.toString())
     }
 
     @Test
     fun `rejected indexes and column comments identify their table`() {
         val sql = "CREATE INDEX IX ON T (id) !!!; COMMENT ON COLUMN S.T.id IS ;"
-        val errors = parserMessages(Level.SEVERE) { SqlTableParser().parse(sql) }
+        val errors = logMessages(Level.SEVERE) { SqlTableParser().parse(sql) }
         assertEquals(2, errors.size, errors.toString())
         assertTrue("for table T skipped" in errors.first(), errors.first())
         assertTrue("for table S.T skipped" in errors.last(), errors.last())
@@ -183,7 +183,7 @@ class SashimiMainTest {
     fun `an Oracle quoted literal with an apostrophe stays in one statement`() {
         val sql = "COMMENT ON TABLE T IS q'[l'été; suite]'; CREATE TABLE T (id INT);"
         val errors =
-            parserMessages(Level.SEVERE) {
+            logMessages(Level.SEVERE) {
                 assertEquals("T", SqlTableParser().parse(sql, "ORACLE").single().name)
             }
         // jOOQ may reject the Oracle literal, but its contents must never become another statement.
@@ -194,7 +194,7 @@ class SashimiMainTest {
     fun `USING INDEX does not consume an unquoted constraint state as a name`() {
         val sql = "CREATE TABLE T (id INT, PRIMARY KEY (id) USING INDEX ENABLE);"
         val warnings =
-            parserMessages(Level.WARNING) {
+            logMessages(Level.WARNING) {
                 val table = SqlTableParser().parse(sql).single()
                 assertEquals(setOf("ID"), table.primaryKeyColumns)
             }
@@ -206,17 +206,17 @@ class SashimiMainTest {
         val parser = SqlTableParser()
         val prefix = "CREATE TABLE T (id INT, PRIMARY KEY (id) USING INDEX"
         for (option in listOf("""TABLESPACE "DATA"""", "MAXTRANS 255")) {
-            val warnings = parserMessages(Level.WARNING) { parser.parse("$prefix $option);") }
+            val warnings = logMessages(Level.WARNING) { parser.parse("$prefix $option);") }
             assertTrue(warnings.isEmpty(), warnings.toString())
         }
-        val quoted = parserMessages(Level.WARNING) { assertEquals(1, parser.parse("""$prefix "ENABLE");""").size) }
+        val quoted = logMessages(Level.WARNING) { assertEquals(1, parser.parse("""$prefix "ENABLE");""").size) }
         assertEquals(listOf("Ignored Oracle physical clauses: USING INDEX"), quoted)
     }
 
     @Test
     fun `a MySQL inline index name is not a constraint state`() {
         val sql = "CREATE TABLE T (id INT, INDEX enable (id));"
-        val warnings = parserMessages(Level.WARNING) { SqlTableParser().parse(sql, "MYSQL") }
+        val warnings = logMessages(Level.WARNING) { SqlTableParser().parse(sql, "MYSQL") }
         assertTrue(warnings.isEmpty(), warnings.toString())
     }
 
@@ -233,7 +233,7 @@ class SashimiMainTest {
             CREATE TABLE other_table (id INT);
             """.trimIndent()
         val input = File(tempDir, "schema.sql").apply { writeText(sql) }
-        val warnings = parserMessages(Level.WARNING) { assertEquals(0, newCommand(input).call()) }
+        val warnings = logMessages(Level.WARNING) { assertEquals(0, newCommand(input).call()) }
         assertEquals(2, warnings.size)
         assertTrue("'MISSING'" in warnings[0] && "FK_MISSING" in warnings[0])
         assertTrue("'T'" in warnings[1] && "EARLY" in warnings[1])
@@ -254,7 +254,7 @@ class SashimiMainTest {
             ALTER TABLE b ADD PRIMARY KEY (code);
             """.trimIndent()
         val warnings =
-            parserMessages(Level.WARNING) {
+            logMessages(Level.WARNING) {
                 val result = SqlTableParser().parseWithDiagnostics(sql)
                 assertFalse(result.hasSkippedStatements)
                 assertEquals(listOf(setOf("ID"), setOf("ID")), result.tables.map { it.primaryKeyColumns })
@@ -288,7 +288,7 @@ class SashimiMainTest {
     fun `conditional ALTER warns once for the actual missing table`() {
         val sql = "ALTER TABLE IF EXISTS t ADD UNIQUE (x), ADD UNIQUE (y);"
         val warnings =
-            parserMessages(Level.WARNING) {
+            logMessages(Level.WARNING) {
                 val result = SqlTableParser().parseWithDiagnostics(sql, "POSTGRES")
                 assertFalse(result.hasSkippedStatements)
                 assertTrue(result.tables.isEmpty())
@@ -306,7 +306,7 @@ class SashimiMainTest {
                 , ADD CONSTRAINT CHECK (y > );
             """.trimIndent()
         val errors =
-            parserMessages(Level.SEVERE) {
+            logMessages(Level.SEVERE) {
                 val result = SqlTableParser().parseWithDiagnostics(sql, "POSTGRES")
                 assertTrue(result.hasSkippedStatements)
                 val table = result.tables.single()
@@ -319,7 +319,7 @@ class SashimiMainTest {
     @Test
     fun `a rejected temporary table reports its name after IF NOT EXISTS`() {
         val sql = "CREATE TEMPORARY TABLE IF NOT EXISTS temp_t (id INT ???);"
-        val errors = parserMessages(Level.SEVERE) { SqlTableParser().parse(sql) }
+        val errors = logMessages(Level.SEVERE) { SqlTableParser().parse(sql) }
         assertTrue("for table temp_t skipped" in errors.single(), errors.toString())
     }
 

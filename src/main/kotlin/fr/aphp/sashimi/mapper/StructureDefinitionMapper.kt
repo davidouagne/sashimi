@@ -143,8 +143,8 @@ class StructureDefinitionMapper {
     // ─────────────────────────────────────────────────────────────────────────
 
     private fun mapTable(table: SqlTable): StructureDefinition {
-        val sdName = table.name.toPascalCase()
-        val sdId = table.name.toKebabCase()
+        val sd = logicalModel(table.name, table.comment)
+        val sdName = sd.name
 
         // Two UNIQUE constraints (named and/or anonymous) must never resolve to the same name: that
         // would be two distinct constraints rendered indistinguishable in the generated FSH (same
@@ -159,29 +159,6 @@ class StructureDefinitionMapper {
                 )
             }
         }
-
-        // ── StructureDefinition ───────────────────────────────────────────────
-        val sd =
-            StructureDefinition().apply {
-                url = "$BASE_URL/$sdName"
-                baseDefinition = "Base"
-                id = sdId
-                name = sdName
-                title = table.name
-                status = PublicationStatus.DRAFT
-                kind = StructureDefinitionKind.LOGICAL
-                abstract = false
-                type = sdName
-                derivation = TypeDerivationRule.SPECIALIZATION
-                description = table.comment
-            }
-
-        sd.addExtension(
-            Extension().apply {
-                url = EXT_CHARACTERISTICS
-                value = CodeType("can-be-target")
-            },
-        )
 
         // Root element + CHECK invariants
         val rootEl =
@@ -393,11 +370,6 @@ class StructureDefinitionMapper {
             fixed?.let { this.fixed = it }
         }
 
-    /** Name of a UNIQUE constraint (verbatim if named), or a fallback based on its columns if anonymous (e.g. code -> uq-code). */
-    private fun uniqueKeyName(uniqueKey: SqlUniqueKey): String =
-        uniqueKey.name
-            ?: "uq-" + uniqueKey.columns.joinToString("-") { it.toKebabCase() }
-
     // ─────────────────────────────────────────────────────────────────────────
 
     private fun sqlTypeToFhirType(
@@ -459,3 +431,27 @@ class StructureDefinitionMapper {
         if (!add(key)) throw exception()
     }
 }
+
+private fun logicalModel(
+    tableName: String,
+    comment: String?,
+): StructureDefinition =
+    StructureDefinition().apply {
+        name = tableName.toPascalCase()
+        url = "${StructureDefinitionMapper.BASE_URL}/$name"
+        baseDefinition = "Base"
+        id = tableName.toKebabCase()
+        title = tableName
+        status = PublicationStatus.DRAFT
+        kind = StructureDefinitionKind.LOGICAL
+        abstract = false
+        type = name
+        derivation = TypeDerivationRule.SPECIALIZATION
+        description = comment
+        addExtension(Extension(EXT_CHARACTERISTICS, CodeType("can-be-target")))
+    }
+
+/** Use the declared UNIQUE name or derive one from its columns (e.g. code -> uq-code). */
+private fun uniqueKeyName(uniqueKey: SqlUniqueKey): String =
+    uniqueKey.name
+        ?: "uq-" + uniqueKey.columns.joinToString("-") { it.toKebabCase() }
