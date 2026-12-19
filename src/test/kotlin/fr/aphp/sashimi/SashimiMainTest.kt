@@ -3,11 +3,15 @@ package fr.aphp.sashimi
 import fr.aphp.sashimi.mapper.StructureDefinitionMapper
 import fr.aphp.sashimi.parser.SqlTableParser
 import fr.aphp.sashimi.writer.FshWriter
+import org.jboss.logmanager.Logger
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Files
+import java.util.logging.Handler
+import java.util.logging.Level
+import java.util.logging.LogRecord
 
 class SashimiMainTest {
     private fun newCommand(
@@ -48,6 +52,45 @@ class SashimiMainTest {
         checkTypes("POSTGRES", "date")
         checkTypes("MYSQL", "date")
         checkTypes("unknown", "date")
+    }
+
+    @Test
+    fun `only an unknown dialect warns about falling back to DEFAULT`(
+        @TempDir tempDir: File,
+    ) {
+        val input = File(tempDir, "schema.sql").apply { writeText("CREATE TABLE T (BEGINN DATE);") }
+        val warnings = mutableListOf<String>()
+        val handler =
+            object : Handler() {
+                override fun publish(record: LogRecord) {
+                    if (record.level.intValue() == Level.WARNING.intValue()) warnings.add(record.message)
+                }
+
+                override fun flush() = Unit
+
+                override fun close() = Unit
+            }
+        val logger = Logger.getLogger(SqlTableParser::class.java.name)
+        logger.addHandler(handler)
+        try {
+            for (dialect in listOf("ORACLE", "oracle", "unknown")) {
+                assertEquals(0, newCommand(input, dialect = dialect).call())
+            }
+        } finally {
+            logger.removeHandler(handler)
+        }
+        assertEquals(listOf("Unknown dialect 'unknown', falling back to DEFAULT"), warnings)
+    }
+
+    @Test
+    fun `Oracle preserves the admission time in OS_KERN FALL`(
+        @TempDir tempDir: File,
+    ) {
+        val input = File("src/test/resources/fixtures/os-kern-fall/input.sql")
+
+        assertEquals(0, newCommand(input, tempDir.absolutePath, "ORACLE").call())
+        val fsh = File(tempDir, "StructureDefinition-os-kern-fall.fsh").readText()
+        assertTrue("* aufndat 0..1 dateTime \"\"" in fsh)
     }
 
     private val simpleDdl =
