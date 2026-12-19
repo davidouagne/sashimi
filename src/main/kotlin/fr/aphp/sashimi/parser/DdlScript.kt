@@ -53,6 +53,17 @@ internal class DdlScript(
         if (word(0) == "CREATE" && word(1) in createKinds) removeClauses()
         val alterTable = word(0) == "ALTER" && word(1) == "TABLE"
         val table = targetTable()
+
+        // jOOQ keeps no source positions, so CHECK conditions are read from the scanned tokens.
+        fun addStatement(
+            text: String,
+            scanned: List<MatchResult>,
+            alterPrefixDelta: Int? = null,
+        ) {
+            val checks = scanned.extractCheckConditions(originalSql)
+            statements.add(Statement(text, start, table?.name, checks, alterPrefixDelta))
+        }
+
         if (alterTable && table != null) {
             // PostgreSQL's optional descendant marker: ALTER TABLE [ONLY] name [*].
             val actionsStart = if (word(table.end) == "*") table.end + 1 else table.end
@@ -67,12 +78,10 @@ internal class DdlScript(
                 val prefix = "CREATE TABLE ${table.name} (x INT, "
                 val text = prefix + source.substring(bodyStart, bodyEnd) + ")"
                 val delta = prefix.length - (bodyStart - start)
-                val checks = actions.checkSources(originalSql)
-                statements.add(Statement(text, start, table.name, checks, alterPrefixDelta = delta))
+                addStatement(text, actions, alterPrefixDelta = delta)
             }
         } else if (!alterTable) {
-            val checks = tokens.checkSources(originalSql)
-            statements.add(Statement(source.substring(start, end), start, table?.name, checks))
+            addStatement(source.substring(start, end), tokens)
         }
         tokens.clear()
     }
