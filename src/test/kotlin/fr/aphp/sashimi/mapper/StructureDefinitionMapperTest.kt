@@ -8,6 +8,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
+/**
+ * Covers dialect-specific type mapping and constraint collisions. Golden fixtures
+ * compare successful DEFAULT output, so they cannot express mapping failures.
+ */
 class StructureDefinitionMapperTest {
     private val mapper = StructureDefinitionMapper()
 
