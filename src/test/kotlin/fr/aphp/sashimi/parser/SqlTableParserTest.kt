@@ -9,6 +9,170 @@ class SqlTableParserTest {
     private val parser = SqlTableParser()
 
     @Test
+    fun `conditional PostgreSQL additions resolve the table after IF EXISTS and optional ONLY`() {
+        val sql =
+            """
+            CREATE TABLE IF NOT EXISTS public.t (id INT, code INT);
+            ALTER TABLE IF EXISTS public.t ADD PRIMARY KEY (id);
+            ALTER TABLE IF EXISTS ONLY public.t ADD UNIQUE (code);
+            """.trimIndent()
+        val result = parser.parseWithDiagnostics(sql, "POSTGRES")
+        assertFalse(result.hasSkippedStatements)
+        val table = result.tables.single()
+        assertEquals(setOf("id"), table.primaryKeyColumns)
+        assertEquals(listOf("code"), table.uniqueKeys.single().columns)
+    }
+
+    @Test
+    fun `ALTER TABLE IF NOT EXISTS is not a conditional addition and is ignored`() {
+        val create = "CREATE TABLE t (id INT, code INT);"
+        val result = parser.parseWithDiagnostics("$create ALTER TABLE IF NOT EXISTS t ADD UNIQUE (code);", "POSTGRES")
+        assertFalse(result.hasSkippedStatements)
+        assertEquals(parser.parse(create, "POSTGRES"), result.tables)
+    }
+
+    @Test
+    fun `MySQL CONSTRAINT without a symbol produces unnamed keys`() {
+        val create = "CREATE TABLE t (id INT, parent_id INT"
+        val keys = "PRIMARY KEY (id), FOREIGN KEY (parent_id) REFERENCES parent(id)"
+        val sql =
+            """
+            $create);
+            ALTER TABLE t ADD CONSTRAINT PRIMARY KEY (id),
+                ADD CONSTRAINT FOREIGN KEY (parent_id) REFERENCES parent(id);
+            """.trimIndent()
+        val result = parser.parseWithDiagnostics(sql, "MYSQL")
+        assertFalse(result.hasSkippedStatements)
+        assertEquals(parser.parse("$create, $keys);", "MYSQL").single(), result.tables.single())
+    }
+
+    @Test
+    fun `constraint names that are constraint keywords keep their names`() {
+        // jOOQ itself rejects an unquoted constraint named check, even inline.
+        val create = "CREATE TABLE t (id INT, parent_id INT, code INT"
+        val keys =
+            "CONSTRAINT primary PRIMARY KEY (id), " +
+                "CONSTRAINT foreign FOREIGN KEY (parent_id) REFERENCES parent(id), " +
+                "CONSTRAINT unique UNIQUE (code)"
+        val sql = "$create); ALTER TABLE t ADD ${keys.replace(", CONSTRAINT", ", ADD CONSTRAINT")};"
+        val result = parser.parseWithDiagnostics(sql, "POSTGRES")
+        assertFalse(result.hasSkippedStatements)
+        assertEquals(parser.parse("$create, $keys);", "POSTGRES").single(), result.tables.single())
+    }
+
+    @Test
+    fun `pg_dump ONLY resolves the qualified table using PostgreSQL casing`() {
+        val sql =
+            """
+            CREATE TABLE public.t (id INT);
+            ALTER TABLE ONLY public.T
+                ADD CONSTRAINT t_pkey PRIMARY KEY (id);
+            """.trimIndent()
+        val table = parser.parse(sql, "POSTGRES").single()
+        assertEquals(setOf("id"), table.primaryKeyColumns)
+    }
+
+    @Test
+    fun `a descendant marker after the table name still applies the addition`() {
+        val sql =
+            """
+            CREATE TABLE public.t (id INT, code INT);
+            ALTER TABLE public.t * ADD CONSTRAINT t_pkey PRIMARY KEY (id);
+            ALTER TABLE ONLY public.t * ADD CONSTRAINT t_code UNIQUE (code);
+            """.trimIndent()
+        val result = parser.parseWithDiagnostics(sql, "POSTGRES")
+        assertFalse(result.hasSkippedStatements)
+        val table = result.tables.single()
+        assertEquals(setOf("id"), table.primaryKeyColumns)
+        assertEquals(listOf("code"), table.uniqueKeys.single().columns)
+    }
+
+    @Test
+    fun `mixed actions retain only supported constraints in file order`() {
+        val sql =
+            """
+            CREATE TABLE t (x INT, y INT);
+            ALTER TABLE t ADD COLUMN ignored INT,
+                ADD CONSTRAINT a CHECK (x IN (1, 2)),
+                DROP COLUMN y,
+                ADD (CONSTRAINT b CHECK (y > 0), CONSTRAINT c UNIQUE (y));
+            """.trimIndent()
+        val result = parser.parseWithDiagnostics(sql)
+        assertFalse(result.hasSkippedStatements)
+        val table = result.tables.single()
+        assertEquals(listOf("X", "Y"), table.columns.map { it.name })
+        assertEquals(listOf("A", "B"), table.checks.map { it.name })
+        assertEquals("C", table.uniqueKeys.single().name)
+    }
+
+    @Test
+    fun `ALTER constraints match inline constraints in file order across qualified tables`() {
+        val columns = "id INT, other_id INT, note VARCHAR(40)"
+        val constraints =
+            listOf(
+                "PRIMARY KEY (id)",
+                "UNIQUE (other_id, note)",
+                "CONSTRAINT fk FOREIGN KEY (other_id) REFERENCES absent(id)",
+                "CONSTRAINT ck CHECK (note IN ('a,b', 'c'))",
+                "CHECK (other_id IS NOT NULL)",
+            )
+        val prefix = """CREATE TABLE a."Visit" ($columns);"""
+        val table = """b."Visit""""
+        val inline = "$prefix CREATE TABLE $table ($columns, ${constraints.joinToString()});"
+        val altered =
+            buildString {
+                append("$prefix CREATE TABLE $table ($columns);")
+                for (constraint in constraints) append("ALTER TABLE B.\"Visit\" ADD $constraint;")
+            }
+        for (dialect in listOf("DEFAULT", "ORACLE", "POSTGRES")) {
+            val expected = parser.parse(inline, dialect)
+            assertEquals(2, expected.size)
+            assertEquals(expected, parser.parse(altered, dialect), dialect)
+        }
+    }
+
+    @Test
+    fun `grouped additions append to existing constraints and ignore column alterations`() {
+        val base = "CREATE TABLE t (id INT, code VARCHAR(20), CHECK (id > 0)"
+        val keys = "CONSTRAINT pk PRIMARY KEY (id), CONSTRAINT uq UNIQUE (code)"
+        val sql = "$base); ALTER TABLE t ADD extra INT; ALTER TABLE t ADD ($keys); ALTER TABLE t DROP COLUMN code;"
+        val expected = parser.parse("$base, $keys);").single()
+        assertEquals(expected, parser.parse(sql).single())
+    }
+
+    @Test
+    fun `unsupported named ALTER constraints do not change the exit status`() {
+        val create = "CREATE TABLE t (id INT);"
+        val sql = "$create ALTER TABLE t ADD CONSTRAINT ex EXCLUDE USING gist (id WITH =);"
+        val result = parser.parseWithDiagnostics(sql, "POSTGRES")
+        assertFalse(result.hasSkippedStatements)
+        assertEquals(parser.parse(create, "POSTGRES"), result.tables)
+    }
+
+    @Test
+    fun `grouped column additions cannot introduce keys on ignored columns`() {
+        val create = "CREATE TABLE t (id INT);"
+        val result = parser.parseWithDiagnostics("$create ALTER TABLE t ADD (extra INT PRIMARY KEY);")
+        assertFalse(result.hasSkippedStatements)
+        assertEquals(parser.parse(create), result.tables)
+    }
+
+    @Test
+    fun `Oracle ALTERs preserve quoted names and ignore physical clauses`() {
+        val sql =
+            """
+            CREATE TABLE "Case"."T" (id INT, code VARCHAR(20));
+            ALTER TABLE "Case"."T" ADD CONSTRAINT "Pk" PRIMARY KEY (id) USING INDEX "IX" ENABLE VALIDATE;
+            ALTER TABLE "Case"."T" ADD (CONSTRAINT "Uq" UNIQUE (code) NORELY ENABLE VALIDATE);
+            """.trimIndent()
+        val result = parser.parseWithDiagnostics(sql, "ORACLE")
+        assertFalse(result.hasSkippedStatements)
+        val table = result.tables.single()
+        assertEquals(setOf("ID"), table.primaryKeyColumns)
+        assertEquals("Uq", table.uniqueKeys.single().name)
+    }
+
+    @Test
     fun `MySQL escapes and hash comments keep semicolons inside the statement`() {
         val sql =
             """

@@ -14,7 +14,12 @@ internal class DdlScript(
         val sql: String,
         val offset: Int,
         val table: String?,
-    )
+        private val alterPrefixDelta: Int? = null,
+    ) {
+        val addsConstraints: Boolean get() = alterPrefixDelta != null
+
+        fun sourceOffset(position: Int): Int = offset + (position - (alterPrefixDelta ?: 0)).coerceAtLeast(0)
+    }
 
     val statements = mutableListOf<Statement>()
     val ignored = sortedSetOf<String>()
@@ -45,24 +50,49 @@ internal class DdlScript(
         val start = tokens.first().range.first
         val end = tokens.last().range.last + 1
         if (word(0) == "CREATE" && word(1) in createKinds) removeClauses()
-        val text = source.substring(start, end)
-        statements.add(Statement(text, start, targetTable()))
+        val alterTable = word(0) == "ALTER" && word(1) == "TABLE"
+        val table = targetTable()
+        if (alterTable && table != null) {
+            // PostgreSQL's optional descendant marker: ALTER TABLE [ONLY] name [*].
+            val actionsStart = if (word(table.end) == "*") table.end + 1 else table.end
+            val actions = tokens.subList(actionsStart, tokens.size)
+            actions.retainConstraints(source)
+            if (actions.isNotEmpty()) {
+                val bodyStart = actions.first().range.first
+                val bodyEnd = actions.last().range.last + 1
+                removeClauses(initialDepth = 1)
+                // jOOQ exposes constraints only on CREATE TABLE and requires at least one column.
+                // TableDefinitions takes only constraints from this temporary declaration.
+                val prefix = "CREATE TABLE ${table.name} (x INT, "
+                val text = prefix + source.substring(bodyStart, bodyEnd) + ")"
+                val delta = prefix.length - (bodyStart - start)
+                statements.add(Statement(text, start, table.name, alterPrefixDelta = delta))
+            }
+        } else if (!alterTable) {
+            statements.add(Statement(source.substring(start, end), start, table?.name))
+        }
         tokens.clear()
     }
 
-    private fun targetTable(): String? {
+    private data class TargetTable(
+        val name: String,
+        val end: Int,
+    )
+
+    private fun targetTable(): TargetTable? {
         val columnComment = word(0) == "COMMENT" && word(2) == "COLUMN"
         val start =
             when {
-                columnComment || word(2) == "TABLE" -> COMMENT_TARGET
+                columnComment || word(2) == "TABLE" -> TARGET_AFTER_THREE_KEYWORDS
                 word(1) == "TABLE" -> 2
                 word(1) in indexKinds -> tokens.indexOfFirst { it.value.equals("ON", ignoreCase = true) } + 1
                 else -> 0
             }
-        val name = if (word(start) == "IF") start + IF_NOT_EXISTS_SIZE else start
+        val name = if (word(start - 1) == "TABLE") tokens.skipTableModifiers(start, word(0) == "ALTER") else start
         if (start == 0 || !isName(name)) return null
-        val parts = tokens.subList(name, nameEnd(name)).joinToString("") { it.value }
-        return if (columnComment) parts.substringBeforeLast('.') else parts
+        val end = nameEnd(name)
+        val parts = tokens.subList(name, end).joinToString("") { it.value }
+        return TargetTable(if (columnComment) parts.substringBeforeLast('.') else parts, end)
     }
 
     private fun nameEnd(start: Int): Int {
@@ -71,8 +101,8 @@ internal class DdlScript(
         return end
     }
 
-    private fun removeClauses() {
-        var depth = 0
+    private fun removeClauses(initialDepth: Int = 0) {
+        var depth = initialDepth
         // Names in the CREATE header (including unquoted LOGGING) are never clauses.
         var i = tokens.indexOfFirst { it.value == "(" }
         if (i < 0) return
@@ -132,15 +162,12 @@ internal class DdlScript(
         end: Int,
     ) {
         for (index in start until end) {
-            for (offset in tokens[index].range) {
-                if (source[offset] != '\n' && source[offset] != '\r') source[offset] = ' '
-            }
+            source.blankRange(tokens[index].range)
         }
     }
 
     private companion object {
-        const val COMMENT_TARGET = 3
-        const val IF_NOT_EXISTS_SIZE = 3
+        const val TARGET_AFTER_THREE_KEYWORDS = 3
         val indexKinds = setOf("INDEX", "UNIQUE")
         val createKinds = indexKinds + setOf("TABLE", "TEMPORARY", "GLOBAL")
         val namePrefixes = setOf("(", ",", ".", "CONSTRAINT", "DEFAULT", "TABLE", "ON", "REFERENCES")
@@ -166,6 +193,90 @@ internal class DdlScript(
         val oracleToken = Regex("""(?m)(?<separator>;|^\h*/\h*$)|$standard""")
         val mysqlToken = Regex("""(?<separator>;)|(?<comment>$COMMENTS|#[^\r\n]*)|$MYSQL_STRING|$tail""")
     }
+}
+
+private val constraintStarts = setOf("PRIMARY", "UNIQUE", "FOREIGN", "CHECK")
+
+// Index that is never a token, so isName() rejects it.
+private const val NO_TARGET = -1
+
+private fun List<MatchResult>.skipTableModifiers(
+    start: Int,
+    inAlter: Boolean,
+): Int {
+    var index = start
+    if (getOrNull(index)?.value.equals("IF", ignoreCase = true)) {
+        index++
+        val notExists = getOrNull(index)?.value.equals("NOT", ignoreCase = true)
+        if (notExists) index++
+        if (!getOrNull(index)?.value.equals("EXISTS", ignoreCase = true)) return start
+        index++
+        // IF NOT EXISTS is a CREATE condition: an ALTER carrying it is not valid SQL and has no target.
+        if (notExists && inAlter) index = NO_TARGET
+    }
+    if (getOrNull(index)?.value.equals("ONLY", ignoreCase = true)) index++
+    return index
+}
+
+private fun StringBuilder.blankRange(range: IntRange) {
+    for (offset in range) {
+        if (this[offset] != '\n' && this[offset] != '\r') this[offset] = ' '
+    }
+}
+
+private fun MutableList<MatchResult>.retainConstraints(source: StringBuilder) {
+    val additions = constraintAdditions()
+    // Keep source offsets stable when dropping ADD keywords, grouping parentheses or unrelated actions.
+    for ((left, right) in additions.zipWithNext()) {
+        val gapStart = left.last().range.last + 1
+        val comma = source.indexOf(",", gapStart)
+        source.blankRange(gapStart until comma)
+        source.blankRange(comma + 1 until right.first().range.first)
+    }
+    clear()
+    additions.forEach { addAll(it) }
+}
+
+private fun List<MatchResult>.constraintAdditions(): List<List<MatchResult>> =
+    commaSeparated()
+        .filter { it.first().value.equals("ADD", ignoreCase = true) }
+        .flatMap { action ->
+            val body = action.drop(1)
+            if (body.firstOrNull()?.value == "(" && body.last().value == ")") {
+                body.subList(1, body.lastIndex).commaSeparated()
+            } else {
+                listOf(body)
+            }
+        }.mapNotNull { it.constraintElement() }
+
+private fun List<MatchResult>.constraintElement(): List<MatchResult>? =
+    when {
+        firstOrNull()?.value?.uppercase() in constraintStarts -> this
+        !firstOrNull()?.value.equals("CONSTRAINT", ignoreCase = true) -> null
+        // A name may itself be a constraint keyword (CONSTRAINT primary PRIMARY KEY), so check the named form first.
+        getOrNull(2)?.value?.uppercase() in constraintStarts -> this
+        // MySQL permits CONSTRAINT without a symbol. Pass the unnamed form to jOOQ.
+        getOrNull(1)?.value?.uppercase() in constraintStarts -> drop(1)
+        else -> null
+    }
+
+// Quoted values are already single tokens. Commas in keys and CHECK expressions stay inside parentheses.
+private fun List<MatchResult>.commaSeparated(): List<List<MatchResult>> {
+    val parts = mutableListOf<List<MatchResult>>()
+    var depth = 0
+    var start = 0
+    for ((index, token) in withIndex()) {
+        when {
+            token.value == "(" -> depth++
+            token.value == ")" -> depth--
+            token.value == "," && depth == 0 -> {
+                parts.add(subList(start, index).toList())
+                start = index + 1
+            }
+        }
+    }
+    if (start < size) parts.add(drop(start))
+    return parts.filter { it.isNotEmpty() }
 }
 
 private val mysqlEscape = Regex("""\\[\s\S]""")

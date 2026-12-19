@@ -59,32 +59,32 @@ class SqlTableParser {
         }
         val parser = DSL.using(dialect).parser()
         var skipped = false
-        val queries =
-            script.statements.flatMap { statement ->
-                // jOOQ can also throw unchecked conversion errors, e.g. for an overflowing precision.
-                val parsed =
-                    try {
-                        parser.parse(statement.sql)
-                    } catch (e: ParserException) {
-                        logSkipped(sql, statement, e)
-                        null
-                    } catch (e: NumberFormatException) {
-                        logSkipped(sql, statement, e)
-                        null
-                    }
-                if (parsed == null) {
-                    skipped = true
-                    emptyList()
-                } else {
-                    parsed.`$queries`().toList()
+        val definitions = TableDefinitions(log::warn)
+        val comments = mutableListOf<QOM.CommentOn>()
+        for (statement in script.statements) {
+            val parsed =
+                try {
+                    parser.parse(statement.sql)
+                } catch (e: ParserException) {
+                    logSkipped(sql, statement, e)
+                    null
+                } catch (e: NumberFormatException) {
+                    logSkipped(sql, statement, e)
+                    null
+                }
+            if (parsed == null) {
+                skipped = true
+                continue
+            }
+            for (query in parsed.`$queries`()) {
+                when (query) {
+                    is QOM.CreateTable -> definitions.accept(query, statement.addsConstraints)
+                    is QOM.CommentOn -> comments.add(query)
                 }
             }
+        }
 
-        val comments = queries.filterIsInstance<QOM.CommentOn>()
-        val tables =
-            queries
-                .filterIsInstance<QOM.CreateTable>()
-                .map { toSqlTable(it, comments, dateIncludesTime = isOracle) }
+        val tables = definitions.tables.map { toSqlTable(it, comments, dateIncludesTime = isOracle) }
         return ParseResult(tables, skipped)
     }
 
@@ -93,7 +93,12 @@ class SqlTableParser {
         statement: DdlScript.Statement,
         error: RuntimeException,
     ) {
-        val offset = statement.offset + if (error is ParserException) error.position() else 0
+        val offset =
+            if (error is ParserException) {
+                statement.sourceOffset(error.position()).coerceAtMost(sql.length)
+            } else {
+                statement.offset
+            }
         val line = sql.subSequence(0, offset).count { it == '\n' } + 1
         val column = offset - sql.lastIndexOf('\n', offset - 1)
         val table = statement.table?.let { " for table $it" }.orEmpty()

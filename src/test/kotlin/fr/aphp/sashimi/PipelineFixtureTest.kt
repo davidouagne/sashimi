@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.DynamicTest.dynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import java.io.File
 
@@ -28,6 +29,38 @@ class PipelineFixtureTest {
     private val writer = FshWriter()
 
     private val fixturesDir = File("src/test/resources/fixtures")
+
+    private fun transcribe(sql: String): String {
+        val parsed = parser.parseWithDiagnostics(sql)
+        assertFalse(parsed.hasSkippedStatements)
+        val result = mapper.map(parsed.tables)
+        return writer.write(result.successes.single())
+    }
+
+    @Test
+    fun `ALTER constraints on FALL_FACHRICHTUNG match inline FSH without ORGAEBENE`() {
+        val table = "OS_KERN.FALL_FACHRICHTUNG"
+        val columns =
+            "FALL_FACHRICHTID NUMBER(38,0) NOT NULL, OEBENEID NUMBER(38,0) NOT NULL, BEGINN DATE, ENDE DATE"
+        val constraints =
+            listOf(
+                "CONSTRAINT PK_FALL_FACHRICHTUNG PRIMARY KEY (FALL_FACHRICHTID)",
+                "CONSTRAINT FK1_FALL_FACHRICHTUNG FOREIGN KEY (OEBENEID) REFERENCES OS_KERN.ORGAEBENE (OEBENEID)",
+                "CONSTRAINT CH1_FALL_FACHRICHTUNG CHECK (beginn <= ende)",
+                "CONSTRAINT UQ_FF UNIQUE (OEBENEID, BEGINN)",
+            )
+        val inline = "CREATE TABLE $table ($columns, ${constraints.joinToString()});"
+        val alters = constraints.joinToString("\n") { "ALTER TABLE $table ADD $it;" }
+        assertEquals(transcribe(inline), transcribe("CREATE TABLE $table ($columns);\n$alters"))
+    }
+
+    @Test
+    fun `unnamed ALTER keys use the same FSH fallback names as inline keys`() {
+        val base = "CREATE TABLE t (id INT, code VARCHAR(20)"
+        val inline = "$base, PRIMARY KEY (id), UNIQUE (code));"
+        val altered = "$base); ALTER TABLE t ADD PRIMARY KEY (id); ALTER TABLE t ADD UNIQUE (code);"
+        assertEquals(transcribe(inline), transcribe(altered))
+    }
 
     @TestFactory
     fun `pipeline produces the expected FSH for each fixture`(): List<DynamicTest> {
