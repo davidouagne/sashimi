@@ -9,6 +9,49 @@ class SqlTableParserTest {
     private val parser = SqlTableParser()
 
     @Test
+    fun `MySQL escapes and hash comments keep semicolons inside the statement`() {
+        val sql =
+            """
+            CREATE TABLE A (id INT, note VARCHAR(40) DEFAULT 'a\';b');
+            # don't split; CREATE TABLE fake (id INT);
+            CREATE TABLE B (id INT);
+            """.trimIndent()
+
+        val result = parser.parseWithDiagnostics(sql, "MYSQL")
+        assertFalse(result.hasSkippedStatements)
+        assertEquals(listOf("A", "B"), result.tables.map { it.name.uppercase() })
+    }
+
+    @Test
+    fun `Oracle slash lines delimit statements outside comments and quoted values`() {
+        val sql =
+            """
+            CREATE TABLE A (id INT)
+            /
+            CREATE TABLE B (id INT NOT NULL ENABLE VALIDATE) LOGGING
+              /
+            COMMENT ON COLUMN B.id IS 'before
+            /
+            after'
+            /
+            """.trimIndent()
+
+        val result = parser.parseWithDiagnostics(sql, "ORACLE")
+        assertFalse(result.hasSkippedStatements)
+        assertEquals(listOf("A", "B"), result.tables.map { it.name })
+        val table = result.tables.last()
+        assertEquals("before\n/\nafter", table.columns.single().comment)
+    }
+
+    @Test
+    fun `an overflowing precision does not lose the next table`() {
+        val sql = "CREATE TABLE A (id NUMBER(9999999999999999999999)); CREATE TABLE B (id INT);"
+        val result = parser.parseWithDiagnostics(sql)
+        assertTrue(result.hasSkippedStatements)
+        assertEquals("B", result.tables.single().name)
+    }
+
+    @Test
     fun `Oracle export preserves the same table as hand cleaned DDL`() {
         val cleaned =
             """

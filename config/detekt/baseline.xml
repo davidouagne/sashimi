@@ -22,7 +22,6 @@
     <ID>MaxLineLength:StructureDefinitionMapperTest.kt$StructureDefinitionMapperTest$assertEquals(3, result.failures.size, "Each table in the group must have its own entry, without duplication: ${result.failures}")</ID>
     <ID>MaxLineLength:StructureDefinitionMapperTest.kt$StructureDefinitionMapperTest$assertEquals(setOf("OS.KERN_FALL", "OS_KERN.FALL", "OS-KERN-FALL"), result.failures.map { it.tableName }.toSet())</ID>
     <ID>ReturnCount:SashimiMain.kt$TranscribeCommand$override fun call(): Int</ID>
-    <ID>TooGenericExceptionCaught:SqlTableParser.kt$SqlTableParser$e: Exception</ID>
     <ID>TooManyFunctions:FshWriter.kt$FshWriter</ID>
   </CurrentIssues>
 </SmellBaseline>

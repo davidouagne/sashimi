@@ -1,8 +1,14 @@
 package fr.aphp.sashimi.parser
 
-/** Keep source offsets stable by blanking clause tokens, leaving intervening comments alone. */
+import org.jooq.SQLDialect
+
+/**
+ * Splits scripts outside quoted values and comments and identifies targets for diagnostics.
+ * Blank physical clauses in place so jOOQ offsets still refer to the original input.
+ */
 internal class DdlScript(
     sql: String,
+    dialect: SQLDialect,
 ) {
     data class Statement(
         val sql: String,
@@ -16,13 +22,31 @@ internal class DdlScript(
     private val tokens = mutableListOf<MatchResult>()
 
     init {
+        val token =
+            when (dialect) {
+                SQLDialect.MYSQL -> mysqlToken
+                SQLDialect.DEFAULT -> oracleToken
+                else -> standardToken
+            }
         for (match in token.findAll(sql)) {
             when {
-                match.value == ";" -> cleanStatement()
-                match.groups[1] == null -> tokens.add(match)
+                match.groups["separator"] != null -> cleanStatement()
+                match.groups["comment"] == null -> {
+                    if (dialect == SQLDialect.MYSQL) normalizeEscapes(match)
+                    tokens.add(match)
+                }
             }
         }
         cleanStatement()
+    }
+
+    // jOOQ accepts doubled delimiters. Replace only the escape, preserving offsets and escaped backslashes.
+    private fun normalizeEscapes(token: MatchResult) {
+        val quote = token.value.first()
+        if (quote != '\'' && quote != '"') return
+        for (escape in mysqlEscape.findAll(token.value)) {
+            if (escape.value.last() == quote) source[token.range.first + escape.range.first] = quote
+        }
     }
 
     private fun cleanStatement() {
@@ -101,7 +125,10 @@ internal class DdlScript(
         }
     }
 
-    private fun usingNamedIndex(i: Int): Boolean = word(i + 1) == "INDEX" && isName(i + 2)
+    private fun usingNamedIndex(i: Int): Boolean {
+        val name = i + 2
+        return word(i + 1) == "INDEX" && word(name) !in indexOptions && isName(name)
+    }
 
     private fun isName(index: Int): Boolean = tokens.getOrNull(index)?.value?.matches(identifier) == true
 
@@ -121,9 +148,10 @@ internal class DdlScript(
         const val IF_NOT_EXISTS_SIZE = 3
         val indexKinds = setOf("INDEX", "UNIQUE")
         val createKinds = indexKinds + setOf("TABLE", "TEMPORARY", "GLOBAL")
-        val namePrefixes = setOf("(", ",", ".", "CONSTRAINT", "DEFAULT", "TABLE", "INDEX", "ON", "REFERENCES")
+        val namePrefixes = setOf("(", ",", ".", "CONSTRAINT", "DEFAULT", "TABLE", "ON", "REFERENCES")
         val states = setOf("ENABLE", "DISABLE", "VALIDATE", "NOVALIDATE", "RELY", "NORELY")
         val logging = setOf("LOGGING", "NOLOGGING")
+        val indexOptions = states + logging + setOf("TABLESPACE", "PCTFREE", "STORAGE", "COMPUTE", "INITRANS")
         val identifier = Regex("""[\p{L}_$#][\p{L}\d_$#]*|"(?:""|[^"])*+"|`[^`]*`""")
 
         // Oracle's alternative quoting allows apostrophes inside paired or custom delimiters.
@@ -133,11 +161,14 @@ internal class DdlScript(
         // Match a PostgreSQL dollar quote through its closing delimiter with the same tag.
         const val DOLLAR_QUOTE = """(?<tag>\$(?:[a-zA-Z_]\w*)?\$)[\s\S]*?\k<tag>"""
 
-        // Group 1 is trivia. Each quoted value is a single opaque token, including doubled quotes.
-        val token =
-            Regex(
-                """(--[^\r\n]*|/\*[\s\S]*?\*/)|$ORACLE_QUOTE|'(?:''|[^'])*+'|$DOLLAR_QUOTE|""" +
-                    identifier.pattern + """|\d+|\S""",
-            )
+        // Backslash escapes and hash comments are specific to MySQL.
+        const val COMMENTS = """--[^\r\n]*|/\*[\s\S]*?\*/"""
+        const val MYSQL_STRING = """'(?:\\[\s\S]|''|[^'\\])*+'|"(?:\\[\s\S]|""|[^"\\])*+""""
+        val tail = identifier.pattern + """|\d+|\S"""
+        val standard = """(?<comment>$COMMENTS)|$ORACLE_QUOTE|'(?:''|[^'])*+'|$DOLLAR_QUOTE|$tail"""
+        val standardToken = Regex("""(?<separator>;)|$standard""")
+        val oracleToken = Regex("""(?m)(?<separator>;|^\h*/\h*$)|$standard""")
+        val mysqlEscape = Regex("""\\[\s\S]""")
+        val mysqlToken = Regex("""(?<separator>;)|(?<comment>$COMMENTS|#[^\r\n]*)|$MYSQL_STRING|$tail""")
     }
 }

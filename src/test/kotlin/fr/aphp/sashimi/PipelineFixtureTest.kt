@@ -14,7 +14,9 @@ import java.io.File
 /**
  * Runs the full pipeline (parse → map → write) on each fixture under
  * `src/test/resources/fixtures/<case>/` and compares the produced FSH to
- * the `expected.fsh` file by strict text equality.
+ * the `expected.fsh` file by strict text equality. An optional `cleaned.sql` must
+ * parse without skips to identical tables. In these cases each additional table
+ * also has a reference file named `expected-<id>.fsh`.
  *
  * To regenerate an `expected.fsh` after an intentional output change:
  * `./gradlew run` (or the built jar) on `input.sql`, review the diff,
@@ -43,13 +45,22 @@ class PipelineFixtureTest {
         val input = File(caseDir, "input.sql").readText()
         val expected = File(caseDir, "expected.fsh").readText()
 
-        val (tables, skipped) = parser.parseWithDiagnostics(input, "DEFAULT")
+        val (tables, skipped) = parser.parseWithDiagnostics(input)
         assertFalse(skipped, "No statement should be skipped in $caseDir/input.sql")
         val cleaned = File(caseDir, "cleaned.sql")
         if (cleaned.exists()) {
-            assertEquals(parser.parse(cleaned.readText()), tables, "All tables must match the hand-cleaned export")
+            val reference = parser.parseWithDiagnostics(cleaned.readText())
+            assertFalse(reference.hasSkippedStatements, "No statement should be skipped in $cleaned")
+            assertEquals(reference.tables, tables, "All tables must match the hand-cleaned export")
         }
         val result = mapper.map(tables)
+        if (cleaned.exists()) {
+            assertEquals(tables.size, result.successes.size, "Every exported table must map successfully")
+            for (extra in result.successes.filter { it.id != caseDir.name }) {
+                val file = File(caseDir, "expected-${extra.id}.fsh")
+                assertEquals(file.readText(), writer.write(extra), file.path)
+            }
+        }
         val sd = result.successes.find { it.id == caseDir.name }
         assertNotNull(sd, "No StructureDefinition with id '${caseDir.name}' produced from $caseDir/input.sql")
 
