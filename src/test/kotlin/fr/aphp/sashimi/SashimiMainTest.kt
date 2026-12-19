@@ -163,6 +163,33 @@ class SashimiMainTest {
         assertTrue("* aufndat 0..1 dateTime \"\"" in fsh)
     }
 
+    @Test
+    fun `state keywords in index expressions are identifiers`() {
+        val sql = "CREATE TABLE T (id INT, enable INT); CREATE INDEX ix ON T (id + enable);"
+        val warnings = parserMessages(Level.WARNING) { SqlTableParser().parse(sql) }
+        assertTrue(warnings.isEmpty(), warnings.toString())
+    }
+
+    @Test
+    fun `rejected indexes and column comments identify their table`() {
+        val sql = "CREATE INDEX IX ON T (id) !!!; COMMENT ON COLUMN S.T.id IS ;"
+        val errors = parserMessages(Level.SEVERE) { SqlTableParser().parse(sql) }
+        assertEquals(2, errors.size, errors.toString())
+        assertTrue("for table T skipped" in errors.first(), errors.first())
+        assertTrue("for table S.T skipped" in errors.last(), errors.last())
+    }
+
+    @Test
+    fun `an Oracle quoted literal with an apostrophe stays in one statement`() {
+        val sql = "COMMENT ON TABLE T IS q'[l'été; suite]'; CREATE TABLE T (id INT);"
+        val errors =
+            parserMessages(Level.SEVERE) {
+                assertEquals("T", SqlTableParser().parse(sql, "ORACLE").single().name)
+            }
+        // jOOQ may reject the Oracle literal, but its contents must never become another statement.
+        assertTrue(errors.size <= 1, errors.toString())
+    }
+
     private val simpleDdl =
         """
         CREATE TABLE patient_record (
