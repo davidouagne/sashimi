@@ -16,8 +16,10 @@ internal class DdlScript(
         val table: String?,
         val checkSources: List<String>,
         private val alterPrefixDelta: Int? = null,
+        private val isCreateTable: Boolean = false,
     ) {
         val addsConstraints: Boolean get() = alterPrefixDelta != null
+        val createTableName: String? get() = if (isCreateTable) table else null
 
         fun sourceOffset(position: Int): Int = offset + (position - (alterPrefixDelta ?: 0)).coerceAtLeast(0)
     }
@@ -52,7 +54,8 @@ internal class DdlScript(
         val end = tokens.last().range.last + 1
         if (word(0) == "CREATE" && word(1) in createKinds) removeClauses()
         val alterTable = word(0) == "ALTER" && word(1) == "TABLE"
-        val table = targetTable()
+        val createTableStart = tokens.createTableStart()
+        val table = targetTable(createTableStart)
 
         // jOOQ keeps no source positions, so CHECK conditions are read from the scanned tokens.
         fun addStatement(
@@ -61,7 +64,7 @@ internal class DdlScript(
             alterPrefixDelta: Int? = null,
         ) {
             val checks = scanned.extractCheckConditions(originalSql)
-            statements.add(Statement(text, start, table?.name, checks, alterPrefixDelta))
+            statements.add(Statement(text, start, table?.name, checks, alterPrefixDelta, createTableStart != null))
         }
 
         if (alterTable && table != null) {
@@ -91,10 +94,11 @@ internal class DdlScript(
         val end: Int,
     )
 
-    private fun targetTable(): TargetTable? {
+    private fun targetTable(createTableStart: Int?): TargetTable? {
         val columnComment = word(0) == "COMMENT" && word(2) == "COLUMN"
         val start =
             when {
+                createTableStart != null -> createTableStart
                 columnComment || word(2) == "TABLE" -> TARGET_AFTER_THREE_KEYWORDS
                 word(1) == "TABLE" -> 2
                 word(1) in indexKinds -> tokens.indexOfFirst { it.value.equals("ON", ignoreCase = true) } + 1
@@ -208,6 +212,7 @@ internal class DdlScript(
 }
 
 private val constraintStarts = setOf("PRIMARY", "UNIQUE", "FOREIGN", "CHECK")
+private val tableModifiers = setOf("GLOBAL", "LOCAL", "PRIVATE", "TEMPORARY", "TEMP", "UNLOGGED")
 
 // Index that is never a token, so isName() rejects it.
 private const val NO_TARGET = -1
@@ -228,6 +233,16 @@ private fun List<MatchResult>.skipTableModifiers(
     }
     if (getOrNull(index)?.value.equals("ONLY", ignoreCase = true)) index++
     return index
+}
+
+/** Index of the table name in `CREATE [OR REPLACE] [modifiers] TABLE name`, or null for any other statement. */
+private fun List<MatchResult>.createTableStart(): Int? {
+    fun word(index: Int) = getOrNull(index)?.value?.uppercase()
+    if (word(0) != "CREATE") return null
+    var index = 1
+    if (word(index) == "OR" && word(index + 1) == "REPLACE") index += 2
+    while (word(index) in tableModifiers) index++
+    return if (word(index) == "TABLE") index + 1 else null
 }
 
 private fun StringBuilder.blankRange(range: IntRange) {

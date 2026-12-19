@@ -87,6 +87,7 @@ private fun invariantDescription(
 class StructureDefinitionMapper {
     companion object {
         const val BASE_URL = "https://interop.aphp.fr/fhir/StructureDefinition"
+        const val STUB_DESCRIPTION = "Stub: referenced by a foreign key, not in the input DDL"
     }
 
     /**
@@ -141,6 +142,32 @@ class StructureDefinitionMapper {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+
+    fun mapMissingTargets(
+        tables: List<SqlTable>,
+        skippedTables: Set<String> = emptySet(),
+    ): List<StructureDefinition> {
+        val inputTableNames = tables.mapTo(mutableSetOf()) { it.name.toPascalCase() }
+        skippedTables.mapTo(inputTableNames) { it.toPascalCase() }
+        val targets = linkedMapOf<String, StubTarget>()
+        for (table in tables) {
+            for (fk in table.foreignKeys) {
+                val name = fk.targetTable.toPascalCase()
+                if (name in inputTableNames) continue
+                targets.getOrPut(name) { StubTarget(fk.targetTable) }.addColumns(table, fk) {
+                    sqlTypeToFhirType(it.sqlType, table.dateIncludesTime)
+                }
+            }
+        }
+        return targets.values.map { target ->
+            logicalModel(target.table, STUB_DESCRIPTION).apply {
+                differential.addElement(leafElement(name, 0, "*", "Base", null))
+                target.types.forEach { (column, type) ->
+                    differential.addElement(leafElement("$name.$column", 1, "1", type, null))
+                }
+            }
+        }
+    }
 
     private fun mapTable(table: SqlTable): StructureDefinition {
         val sd = logicalModel(table.name, table.comment)
@@ -455,3 +482,32 @@ private fun logicalModel(
 private fun uniqueKeyName(uniqueKey: SqlUniqueKey): String =
     uniqueKey.name
         ?: "uq-" + uniqueKey.columns.joinToString("-") { it.toKebabCase() }
+
+/** A Stub Logical Model under construction: its referenced columns with the FHIR type of their first local column. */
+private class StubTarget(
+    val table: String,
+) {
+    val types = linkedMapOf<String, String>()
+    private val warned = mutableSetOf<String>()
+
+    fun addColumns(
+        source: SqlTable,
+        fk: SqlForeignKey,
+        fhirType: (SqlColumn) -> String,
+    ) {
+        val columns = source.columns.associateBy { it.name }
+        for ((local, target) in fk.localColumns.zip(fk.targetColumns)) {
+            val column = columns[local]
+            if (column == null) {
+                log.warn("Unknown column ${source.name}.$local: no stub element for $table.$target")
+                continue
+            }
+            val camel = target.toCamelCase()
+            val type = fhirType(column)
+            val firstLocalType = types.putIfAbsent(camel, type)
+            if (firstLocalType != null && firstLocalType != type && warned.add(camel)) {
+                log.warn("Conflicting types for $table.$target: keeping $firstLocalType, ignoring $type")
+            }
+        }
+    }
+}

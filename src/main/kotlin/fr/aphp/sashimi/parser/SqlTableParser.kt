@@ -37,6 +37,7 @@ class SqlTableParser {
     data class ParseResult(
         val tables: List<SqlTable>,
         val hasSkippedStatements: Boolean,
+        val skippedTables: Set<String> = emptySet(),
     )
 
     /** Returns the same tables as [parse] and reports whether any statement was skipped after a parse error. */
@@ -58,6 +59,7 @@ class SqlTableParser {
         }
         val parser = DSL.using(dialect).parser()
         var skipped = false
+        val skippedTables = mutableSetOf<String>()
         val definitions = TableDefinitions(log::warn)
         val comments = mutableListOf<QOM.CommentOn>()
         for (statement in script.statements) {
@@ -73,6 +75,7 @@ class SqlTableParser {
                 }
             if (parsed == null) {
                 skipped = true
+                statement.createTableName?.let { skippedTables.add(parser.parseName(it).unquotedName().toString()) }
                 continue
             }
             for (query in parsed.`$queries`()) {
@@ -84,7 +87,7 @@ class SqlTableParser {
         }
 
         val tables = definitions.tables.map { definitions.toSqlTable(it, comments, dateIncludesTime = isOracle) }
-        return ParseResult(tables, skipped)
+        return ParseResult(tables, skipped, skippedTables)
     }
 
     private fun logSkipped(
