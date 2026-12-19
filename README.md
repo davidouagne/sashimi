@@ -75,6 +75,9 @@ For all dialects, Sashimi ignores Oracle constraint states (`ENABLE`, `DISABLE`,
 `TABLESPACE <name>`, `LOGGING` and `NOLOGGING` in table and index definitions.
 If any are present, one warning per file lists the distinct clauses ignored.
 
+With `ORACLE` or `DEFAULT`, a line containing only `/` also ends a statement
+outside comments and quoted values, as in SQL*Plus exports.
+
 When a statement fails to parse, Sashimi logs its location and the parser error,
 skips that statement and continues. It writes the tables it could transcribe
 and exits with code 1 if it skipped any statement.
@@ -120,6 +123,11 @@ fixtures are also the project's reference examples — see
 `src/test/resources/fixtures/patient-record/` for a simple case, or
 `os-kern-fall/` / `os-mup-messungen/` for real-world schemas with foreign
 keys and CHECK constraints.
+
+An optional `cleaned.sql` supplies the hand-cleaned reference for an export.
+Both SQL files must parse without skipped statements and produce identical
+tables. Each additional table in such a fixture has an `expected-<id>.fsh`
+reference file. See `oracle-dbms-metadata/`.
 
 ## Stability
 

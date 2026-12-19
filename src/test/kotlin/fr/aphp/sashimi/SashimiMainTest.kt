@@ -190,6 +190,27 @@ class SashimiMainTest {
         assertTrue(errors.size <= 1, errors.toString())
     }
 
+    @Test
+    fun `USING INDEX does not consume an unquoted constraint state as a name`() {
+        val sql = "CREATE TABLE T (id INT, PRIMARY KEY (id) USING INDEX ENABLE);"
+        val warnings =
+            parserMessages(Level.WARNING) {
+                val table = SqlTableParser().parse(sql).single()
+                assertEquals(setOf("ID"), table.primaryKeyColumns)
+            }
+        assertEquals(listOf("Ignored Oracle physical clauses: ENABLE"), warnings)
+    }
+
+    @Test
+    fun `index options are not mistaken for names but quoted keywords are names`() {
+        val parser = SqlTableParser()
+        val prefix = "CREATE TABLE T (id INT, PRIMARY KEY (id) USING INDEX"
+        val warnings = parserMessages(Level.WARNING) { parser.parse("""$prefix TABLESPACE "DATA");""") }
+        assertTrue(warnings.isEmpty(), warnings.toString())
+        val quoted = parserMessages(Level.WARNING) { assertEquals(1, parser.parse("""$prefix "ENABLE");""").size) }
+        assertEquals(listOf("Ignored Oracle physical clauses: USING INDEX"), quoted)
+    }
+
     private val simpleDdl =
         """
         CREATE TABLE patient_record (

@@ -40,9 +40,10 @@ class SqlTableParser {
         val hasSkippedStatements: Boolean,
     )
 
+    /** Returns the same tables as [parse] and reports whether any statement was skipped after a parse error. */
     fun parseWithDiagnostics(
         sql: String,
-        dialectName: String,
+        dialectName: String = "DEFAULT",
     ): ParseResult {
         val isOracle = dialectName.equals("ORACLE", ignoreCase = true)
         val dialect =
@@ -52,7 +53,7 @@ class SqlTableParser {
                     SQLDialect.DEFAULT
                 }
 
-        val script = DdlScript(sql)
+        val script = DdlScript(sql, dialect)
         if (script.ignored.isNotEmpty()) {
             log.warn("Ignored Oracle physical clauses: ${script.ignored.joinToString()}")
         }
@@ -60,12 +61,22 @@ class SqlTableParser {
         var skipped = false
         val queries =
             script.statements.flatMap { statement ->
-                try {
-                    parser.parse(statement.sql).`$queries`().toList()
-                } catch (e: ParserException) {
+                // jOOQ can also throw unchecked conversion errors, e.g. for an overflowing precision.
+                val parsed =
+                    try {
+                        parser.parse(statement.sql)
+                    } catch (e: ParserException) {
+                        logSkipped(sql, statement, e)
+                        null
+                    } catch (e: NumberFormatException) {
+                        logSkipped(sql, statement, e)
+                        null
+                    }
+                if (parsed == null) {
                     skipped = true
-                    logSkipped(sql, statement, e)
                     emptyList()
+                } else {
+                    parsed.`$queries`().toList()
                 }
             }
 
@@ -80,17 +91,19 @@ class SqlTableParser {
     private fun logSkipped(
         sql: String,
         statement: DdlScript.Statement,
-        error: ParserException,
+        error: RuntimeException,
     ) {
-        val offset = statement.offset + error.position()
-        val line = sql.subSequence(0, statement.offset).count { it == '\n' } + error.line()
+        val offset = statement.offset + if (error is ParserException) error.position() else 0
+        val line = sql.subSequence(0, offset).count { it == '\n' } + 1
         val column = offset - sql.lastIndexOf('\n', offset - 1)
         val table = statement.table?.let { " for table $it" }.orEmpty()
+        val detail = (error.message ?: error.javaClass.simpleName).replace(Regex("[\\r\\n]+"), " ")
         val message =
-            error.message
-                .orEmpty()
-                .replaceFirst("[${error.line()}:${error.column()}]", "[$line:$column]")
-                .replace(Regex("[\\r\\n]+"), " ")
+            if (error is ParserException) {
+                detail.replaceFirst("[${error.line()}:${error.column()}]", "[$line:$column]")
+            } else {
+                "statement starting at [$line:$column] $detail"
+            }
         log.error("SQL statement$table skipped: $message")
     }
 
