@@ -1,8 +1,8 @@
 package fr.aphp.sashimi.parser
 
 import jakarta.enterprise.context.ApplicationScoped
+import org.jooq.Name
 import org.jooq.SQLDialect
-import org.jooq.Table
 import org.jooq.TableField
 import org.jooq.impl.DSL
 import org.jooq.impl.ParserException
@@ -160,6 +160,7 @@ class SqlTableParser {
 
         val columns: List<SqlColumn> =
             fields.map { field ->
+                val columnName = table.qualifiedName.append(field.qualifiedName)
                 SqlColumn(
                     name = field.name,
                     sqlType = field.dataType.typeName.uppercase(),
@@ -167,13 +168,13 @@ class SqlTableParser {
                     precision = field.dataType.precision(),
                     scale = field.dataType.scale(),
                     nullable = field.dataType.nullability().nullable(),
-                    comment = fieldComment(table, field, comments),
+                    comment = comments.commentFor(columnName) { it.`$field`()?.qualifiedName },
                 )
             }
 
         return SqlTable(
             name = table.qualifiedName.unquotedName().toString(),
-            comment = tableComment(table, comments),
+            comment = comments.commentFor(table.qualifiedName) { it.`$table`()?.qualifiedName },
             columns = columns,
             primaryKeyColumns = primaryKeyColumns,
             foreignKeys = foreignKeys,
@@ -196,25 +197,12 @@ class SqlTableParser {
             targetColumns = fk.`$referencesFields`().map { it.unqualifiedName.unquotedName().toString() },
         )
 
-    private fun tableComment(
-        table: Table<*>,
-        comments: List<QOM.CommentOn>,
+    private fun List<QOM.CommentOn>.commentFor(
+        name: Name,
+        target: (QOM.CommentOn) -> Name?,
     ): String? =
-        comments
-            .firstOrNull { comment -> comment.`$table`()?.qualifiedName == table.qualifiedName }
+        firstOrNull { target(it) == name }
             ?.`$comment`()
-            ?.comment
-            ?.takeIf { it.isNotBlank() }
-
-    private fun fieldComment(
-        table: Table<*>,
-        field: TableField<*, *>,
-        comments: List<QOM.CommentOn>,
-    ): String? =
-        comments
-            .firstOrNull { comment ->
-                comment.`$field`()?.qualifiedName?.toString() == "${table.qualifiedName}.${field.qualifiedName}"
-            }?.`$comment`()
             ?.comment
             ?.takeIf { it.isNotBlank() }
 }
