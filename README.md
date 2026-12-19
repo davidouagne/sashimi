@@ -70,6 +70,15 @@ camelCase (e.g. `BEGINN` becomes `beginn`). The fixtures under
 
 One `StructureDefinition-<id>.fsh` file is written per table found in the DDL.
 
+For all dialects, Sashimi ignores Oracle constraint states (`ENABLE`, `DISABLE`,
+`VALIDATE`, `NOVALIDATE`, `RELY`, `NORELY`), `USING INDEX <name>`,
+`TABLESPACE <name>`, `LOGGING` and `NOLOGGING` in table and index definitions.
+If any are present, one warning per file lists the distinct clauses ignored.
+
+When a statement fails to parse, Sashimi logs its location and the parser error,
+skips that statement and continues. It writes the tables it could transcribe
+and exits with code 1 if it skipped any statement.
+
 ## Example FSH output
 
 From `src/test/resources/fixtures/patient-record/input.sql`:

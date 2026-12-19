@@ -59,11 +59,24 @@ class SashimiMainTest {
         @TempDir tempDir: File,
     ) {
         val input = File(tempDir, "schema.sql").apply { writeText("CREATE TABLE T (BEGINN DATE);") }
-        val warnings = mutableListOf<String>()
+        val warnings =
+            parserMessages(Level.WARNING) {
+                for (dialect in listOf("ORACLE", "oracle", "unknown")) {
+                    assertEquals(0, newCommand(input, dialect = dialect).call())
+                }
+            }
+        assertEquals(listOf("Unknown dialect 'unknown', falling back to DEFAULT"), warnings)
+    }
+
+    private fun parserMessages(
+        level: Level,
+        action: () -> Unit,
+    ): List<String> {
+        val messages = mutableListOf<String>()
         val handler =
             object : Handler() {
                 override fun publish(record: LogRecord) {
-                    if (record.level.intValue() == Level.WARNING.intValue()) warnings.add(record.message)
+                    if (record.level.intValue() == level.intValue()) messages.add(record.message)
                 }
 
                 override fun flush() = Unit
@@ -71,15 +84,72 @@ class SashimiMainTest {
                 override fun close() = Unit
             }
         val logger = Logger.getLogger(SqlTableParser::class.java.name)
+        val previousLevel = logger.level
         logger.addHandler(handler)
         try {
-            for (dialect in listOf("ORACLE", "oracle", "unknown")) {
-                assertEquals(0, newCommand(input, dialect = dialect).call())
-            }
+            logger.level = level
+            action()
         } finally {
+            logger.level = previousLevel
             logger.removeHandler(handler)
         }
-        assertEquals(listOf("Unknown dialect 'unknown', falling back to DEFAULT"), warnings)
+        return messages
+    }
+
+    @Test
+    fun `one warning lists only distinct physical clauses across statements`() {
+        val parser = SqlTableParser()
+        val clean =
+            """
+            CREATE TABLE T ("LOGGING" INT, note VARCHAR(40) CHECK (note <> 'VALIDATE; LOGGING'));
+            -- NORELY; ENABLE
+            COMMENT ON TABLE T IS 'don''t split; LOGGING';
+            /* TABLESPACE X; VALIDATE */
+            """.trimIndent()
+        val exported =
+            """
+            CREATE TABLE A (id INT NOT NULL disable novalidate, PRIMARY KEY (id) USING INDEX "S".IX RELY) NOLOGGING;
+            CREATE INDEX IX2 ON A(id) TABLESPACE "DATA" LOGGING;
+            CREATE TABLE B (id INT) LOGGING;
+            """.trimIndent()
+        val warnings = parserMessages(Level.WARNING) { assertEquals(3, parser.parse(clean + exported).size) }
+        assertEquals(
+            listOf(
+                "Ignored Oracle physical clauses: DISABLE, LOGGING, NOLOGGING, NOVALIDATE, " +
+                    "RELY, TABLESPACE, USING INDEX",
+            ),
+            warnings,
+        )
+        val noWarnings =
+            parserMessages(Level.WARNING) {
+                val table = parser.parse(clean).single()
+                assertEquals("LOGGING", table.columns.first().name)
+                assertEquals("don't split; LOGGING", table.comment)
+                assertTrue("VALIDATE; LOGGING" in table.checks.single().conditionText)
+            }
+        assertTrue(noWarnings.isEmpty())
+    }
+
+    @Test
+    fun `a rejected statement reports its table and still writes both neighbours with comments`(
+        @TempDir tempDir: File,
+    ) {
+        val sql =
+            """
+            CREATE TABLE A (id INT);
+            -- comment with ; delimiter
+            CREATE TABLE "S".BROKEN (id INT ???);
+            COMMENT ON COLUMN A.id IS 'before; after';
+            /* ; */ CREATE TABLE B (id INT);
+            COMMENT ON COLUMN B.id IS 'still here';
+            """.trimIndent()
+        val input = File(tempDir, "schema.sql").apply { writeText(sql) }
+        val errors = parserMessages(Level.SEVERE) { assertEquals(1, newCommand(input).call()) }
+        val error = errors.single()
+        assertTrue("BROKEN" in error && "skipped" in error && "[3:" in error, error)
+        assertFalse('\n' in error)
+        assertTrue("before; after" in File(tempDir, "StructureDefinition-a.fsh").readText())
+        assertTrue("still here" in File(tempDir, "StructureDefinition-b.fsh").readText())
     }
 
     @Test

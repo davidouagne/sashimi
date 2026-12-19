@@ -5,6 +5,7 @@ import org.jooq.SQLDialect
 import org.jooq.Table
 import org.jooq.TableField
 import org.jooq.impl.DSL
+import org.jooq.impl.ParserException
 import org.jooq.impl.QOM
 import org.jooq.impl.QOM.IsNotNull
 import org.slf4j.LoggerFactory
@@ -19,7 +20,7 @@ import org.slf4j.LoggerFactory
  *
  * @param sql         SQL content to parse (one or more statements separated by `;`).
  * @param dialectName ORACLE or a jOOQ dialect name (case-insensitive). Default value: `"DEFAULT"`.
- * @return List of [SqlTable]s described by the file's `CREATE TABLE` statements, or an empty list on a parsing error.
+ * @return Tables from all successfully parsed statements.
  */
 @ApplicationScoped
 class SqlTableParser {
@@ -32,7 +33,17 @@ class SqlTableParser {
     fun parse(
         sql: String,
         dialectName: String = "DEFAULT",
-    ): List<SqlTable> {
+    ): List<SqlTable> = parseWithDiagnostics(sql, dialectName).tables
+
+    data class ParseResult(
+        val tables: List<SqlTable>,
+        val hasSkippedStatements: Boolean,
+    )
+
+    fun parseWithDiagnostics(
+        sql: String,
+        dialectName: String,
+    ): ParseResult {
         val isOracle = dialectName.equals("ORACLE", ignoreCase = true)
         val dialect =
             runCatching { if (isOracle) SQLDialect.DEFAULT else SQLDialect.valueOf(dialectName.uppercase()) }
@@ -41,22 +52,46 @@ class SqlTableParser {
                     SQLDialect.DEFAULT
                 }
 
+        val script = DdlScript(sql)
+        if (script.ignored.isNotEmpty()) {
+            log.warn("Ignored Oracle physical clauses: ${script.ignored.joinToString()}")
+        }
+        val parser = DSL.using(dialect).parser()
+        var skipped = false
         val queries =
-            try {
-                DSL
-                    .using(dialect)
-                    .parser()
-                    .parse(sql)
-                    .`$queries`()
-            } catch (e: Exception) {
-                log.error("SQL parsing error: ${e.message}")
-                return emptyList()
+            script.statements.flatMap { statement ->
+                try {
+                    parser.parse(statement.sql).`$queries`().toList()
+                } catch (e: ParserException) {
+                    skipped = true
+                    logSkipped(sql, statement, e)
+                    emptyList()
+                }
             }
 
         val comments = queries.filterIsInstance<QOM.CommentOn>()
-        return queries
-            .filterIsInstance<QOM.CreateTable>()
-            .map { toSqlTable(it, comments, dateIncludesTime = isOracle) }
+        val tables =
+            queries
+                .filterIsInstance<QOM.CreateTable>()
+                .map { toSqlTable(it, comments, dateIncludesTime = isOracle) }
+        return ParseResult(tables, skipped)
+    }
+
+    private fun logSkipped(
+        sql: String,
+        statement: DdlScript.Statement,
+        error: ParserException,
+    ) {
+        val offset = statement.offset + error.position()
+        val line = sql.subSequence(0, statement.offset).count { it == '\n' } + error.line()
+        val column = offset - sql.lastIndexOf('\n', offset - 1)
+        val table = statement.table?.let { " for table $it" }.orEmpty()
+        val message =
+            error.message
+                .orEmpty()
+                .replaceFirst("[${error.line()}:${error.column()}]", "[$line:$column]")
+                .replace(Regex("[\\r\\n]+"), " ")
+        log.error("SQL statement$table skipped: $message")
     }
 
     // ─────────────────────────────────────────────────────────────────────────
