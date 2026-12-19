@@ -107,7 +107,7 @@ class TranscribeCommand : Callable<Int> {
         }
 
         log.info("Parsing SQL: $input (dialect=$dialect)")
-        val tables = sqlTableParser.parse(input.readText(), dialect)
+        val (tables, skippedStatements) = sqlTableParser.parseWithDiagnostics(input.readText(), dialect)
         log.info("${tables.size} table(s) detected")
 
         val result = structureDefinitionMapper.map(tables)
@@ -134,6 +134,6 @@ class TranscribeCommand : Callable<Int> {
             log.info("FSH generated: $outputFile")
         }
 
-        return if (result.failures.isEmpty()) 0 else 1
+        return if (skippedStatements || result.failures.isNotEmpty()) 1 else 0
     }
 }

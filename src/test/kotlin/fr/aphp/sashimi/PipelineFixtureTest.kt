@@ -4,6 +4,7 @@ import fr.aphp.sashimi.mapper.StructureDefinitionMapper
 import fr.aphp.sashimi.parser.SqlTableParser
 import fr.aphp.sashimi.writer.FshWriter
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.DynamicTest.dynamicTest
@@ -42,7 +43,13 @@ class PipelineFixtureTest {
         val input = File(caseDir, "input.sql").readText()
         val expected = File(caseDir, "expected.fsh").readText()
 
-        val result = mapper.map(parser.parse(input))
+        val (tables, skipped) = parser.parseWithDiagnostics(input, "DEFAULT")
+        assertFalse(skipped, "No statement should be skipped in $caseDir/input.sql")
+        val cleaned = File(caseDir, "cleaned.sql")
+        if (cleaned.exists()) {
+            assertEquals(parser.parse(cleaned.readText()), tables, "All tables must match the hand-cleaned export")
+        }
+        val result = mapper.map(tables)
         val sd = result.successes.find { it.id == caseDir.name }
         assertNotNull(sd, "No StructureDefinition with id '${caseDir.name}' produced from $caseDir/input.sql")
 

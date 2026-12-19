@@ -1,10 +1,58 @@
 package fr.aphp.sashimi.parser
 
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
 
 class SqlTableParserTest {
     private val parser = SqlTableParser()
+
+    @Test
+    fun `Oracle export preserves the same table as hand cleaned DDL`() {
+        val cleaned =
+            """
+            CREATE TABLE "OS_KERN".FALL_FACHRICHTUNG (
+                FALL_FACHRICHTID NUMBER(*, 0) NOT NULL,
+                GEPLANT CHAR(1 CHAR)
+            );
+            """.trimIndent()
+        val exported =
+            """
+            CREATE TABLE "OS_KERN".FALL_FACHRICHTUNG (
+                FALL_FACHRICHTID NUMBER(*, 0) NOT NULL ENABLE VALIDATE,
+                GEPLANT CHAR(1 CHAR)
+            ) TABLESPACE "CORE_DATA" LOGGING;
+            """.trimIndent()
+
+        for (dialect in listOf("DEFAULT", "ORACLE", "POSTGRES", "MYSQL")) {
+            assertEquals(parser.parse(cleaned, dialect).single(), parser.parse(exported, dialect).single(), dialect)
+        }
+    }
+
+    @TestFactory
+    fun `Oracle clauses leave column and key facts intact`() =
+        listOf(
+            "CREATE TABLE T (A INT NOT NULL ENABLE VALIDATE);",
+            "CREATE TABLE T (A INT NOT NULL, PRIMARY KEY (A) NORELY ENABLE VALIDATE);",
+            "CREATE TABLE T (A INT NOT NULL, PRIMARY KEY (A) USING INDEX PK_T ENABLE VALIDATE);",
+            "CREATE TABLE T (A INT NOT NULL) LOGGING;",
+            "CREATE TABLE T (A INT NOT NULL); CREATE INDEX IX ON T(A) TABLESPACE X LOGGING;",
+        ).map { sql ->
+            dynamicTest(sql) {
+                val (tables, skipped) = parser.parseWithDiagnostics(sql, "DEFAULT")
+                assertFalse(skipped)
+                val table = tables.single()
+                assertFalse(table.columns.single().nullable)
+                if ("PRIMARY KEY" in sql) assertEquals(setOf("A"), table.primaryKeyColumns)
+            }
+        }
+
+    @Test
+    fun `Postgres dollar quoted comments can contain semicolons and physical keywords`() {
+        val sql = "CREATE TABLE T (id INT); COMMENT ON TABLE T IS \$tag\$a; LOGGING\$tag\$;"
+        assertEquals("a; LOGGING", parser.parse(sql, "POSTGRES").single().comment)
+    }
 
     @Test
     fun `parses column facts as raw DDL values`() {
