@@ -25,6 +25,7 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 |----------------------------------------|-------------------------------------------------------|
 | SQL Table                              | Logical Model (StructureDefinition)                    |
 | SQL Column                             | ElementDefinition (Backbone Element if it carries ≥1 structural fact below, else unwrapped) |
+| SQL Column of type `DATE`               | `dateTime` for Oracle, `date` for all other dialects |
 | SQL Column NOT NULL, or Not-Null-Forcing Column | ElementDefinition.min = 1                     |
 | SQL Column's own value, on a wrapped column | Backbone Element child `.value` — omitted for a Foreign Key column, whose `.fkN.reference` already carries the value |
 | Primary Key member                     | Backbone Element child `.isPrimaryKey: boolean` (present only if true) |
