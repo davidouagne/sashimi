@@ -11,27 +11,41 @@ Characteristics: #can-be-target
 * obeys chk-b-0
 * obeys chk-id-is-not-null
 
-* id 1..1 BackboneElement ""
-* id.value 1..1 uuid ""
+* id 1..1 BackboneElement "Column ID of table ANONYMOUS_CONSTRAINTS"
+* id ^definition = "Column ID of table ANONYMOUS_CONSTRAINTS."
+* id.value 1..1 uuid "Value of column ID"
+* id.value ^definition = "Value of column ID."
 * id.isPrimaryKey 1..1 boolean "Primary key member"
 * id.isPrimaryKey = true
-* code 0..1 BackboneElement ""
-* code.value 0..1 string ""
+* id.isPrimaryKey ^definition = "True: column ID is a member of the primary key."
+* code 0..1 BackboneElement "Column CODE of table ANONYMOUS_CONSTRAINTS"
+* code ^definition = "Column CODE of table ANONYMOUS_CONSTRAINTS."
+* code.value 0..1 string "Value of column CODE"
 * code.value ^maxLength = 10
+* code.value ^definition = "Value of column CODE."
 * code.uniqueKeyName 1..1 string "Unique key name"
 * code.uniqueKeyName = "uq-code"
-* a 0..1 BackboneElement ""
-* a.value 0..1 integer ""
+* code.uniqueKeyName ^definition = "Name of the unique key constraint column CODE belongs to."
+* a 0..1 BackboneElement "Column A of table ANONYMOUS_CONSTRAINTS"
+* a ^definition = "Column A of table ANONYMOUS_CONSTRAINTS."
+* a.value 0..1 integer "Value of column A"
+* a.value ^definition = "Value of column A."
 * a.uniqueKeyName 1..1 string "Unique key name"
 * a.uniqueKeyName = "uq-a-b"
+* a.uniqueKeyName ^definition = "Name of the unique key constraint column A belongs to."
 * a.precision 1..1 integer "Numeric precision"
 * a.precision = 10
-* b 0..1 BackboneElement ""
-* b.value 0..1 integer ""
+* a.precision ^definition = "Numeric precision of column A."
+* b 0..1 BackboneElement "Column B of table ANONYMOUS_CONSTRAINTS"
+* b ^definition = "Column B of table ANONYMOUS_CONSTRAINTS."
+* b.value 0..1 integer "Value of column B"
+* b.value ^definition = "Value of column B."
 * b.uniqueKeyName 1..1 string "Unique key name"
 * b.uniqueKeyName = "uq-a-b"
+* b.uniqueKeyName ^definition = "Name of the unique key constraint column B belongs to."
 * b.precision 1..1 integer "Numeric precision"
 * b.precision = 10
+* b.precision ^definition = "Numeric precision of column B."
 
 
 Invariant: chk-a-0

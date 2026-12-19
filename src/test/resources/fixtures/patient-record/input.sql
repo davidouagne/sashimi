@@ -21,3 +21,6 @@ CREATE TABLE encounter (
     note            TEXT,
     CONSTRAINT pk_encounter PRIMARY KEY (id)
 );
+
+COMMENT ON COLUMN patient_record.ipp IS 'Identifiant permanent du patient (IPP).
+Attribué par l''établissement, au format "8 chiffres".';

@@ -187,8 +187,11 @@ class FshWriter {
 
                 // ── Textual metadata ──────────────────────────────────────
                 el.definition
-                    ?.takeIf { it.isNotBlank() && it != el.short }
-                    ?.let { appendLine("* $fshPath ^definition = ${it.fshQuoted()}") }
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { definition ->
+                        val escaped = definition.lines().joinToString("\\n") { it.fsh() }
+                        appendLine("* $fshPath ^definition = \"$escaped\"")
+                    }
 
                 el.comment
                     ?.takeIf { it.isNotBlank() }

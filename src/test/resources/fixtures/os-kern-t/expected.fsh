@@ -10,4 +10,5 @@ Characteristics: #can-be-target
 
 
 * ende 0..1 date "c"
+* ende ^definition = "c"
 

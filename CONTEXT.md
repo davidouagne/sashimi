@@ -35,6 +35,8 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 | Numeric precision / scale              | Backbone Element children `.precision: integer` / `.scale: integer` |
 | Check Constraint                       | Invariant on the Logical Model's root element            |
 
+**Element texts.** Every generated column and Backbone Element child has a one-line `short` and an explicit FSH `^definition`. A column comment documents the column itself, including a Backbone Element wrapper. Its definition keeps line breaks. Without a comment, the text uses the SQL column and table names. Backbone Element children describe their own role. The root keeps the model's Title and Description.
+
 ## Notes
 
 - The SQL-side vocabulary (SQL Table, SQL Column, Primary/Foreign/Unique Key, Check Constraint, Not-Null-Forcing Column) is the seam between `SqlTableParser` and `StructureDefinitionMapper` (see [wayfinder map #1](https://github.com/davidouagne/sashimi/issues/1), ticket #3): `SqlTableParser.parse()` returns fully-resolved SQL Tables — comments, keys, and checks already attached — so `StructureDefinitionMapper` never depends on jOOQ's internal QOM types.
