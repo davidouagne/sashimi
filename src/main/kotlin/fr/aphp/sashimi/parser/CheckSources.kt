@@ -12,7 +12,7 @@ private val comment = Regex("""(?<block>/\*[\s\S]*?\*/)|(?:--|#)[^\r\n]*""")
  * from the original DDL before any MySQL escaping or ALTER rewrites. Line
  * comments are dropped there; block comments are kept.
  */
-internal fun List<MatchResult>.checkSources(sql: String): List<String> {
+internal fun List<MatchResult>.extractCheckConditions(sql: String): List<String> {
     val conditions = mutableListOf<String>()
     var index = 0
     while (index < lastIndex) {
