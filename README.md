@@ -88,9 +88,18 @@ They omit `Expression` until FHIRPath translation is available. A CHECK of
 the form `column IS NOT NULL` still makes the column mandatory.
 
 For all dialects, Sashimi ignores Oracle constraint states (`ENABLE`, `DISABLE`,
-`VALIDATE`, `NOVALIDATE`, `RELY`, `NORELY`), `USING INDEX <name>`,
-`TABLESPACE <name>`, `LOGGING` and `NOLOGGING` in table and index definitions.
-If any are present, one warning per file lists the distinct clauses ignored.
+`VALIDATE`, `NOVALIDATE`, `RELY`, `NORELY`), `TABLESPACE <name>`, `LOGGING`
+and `NOLOGGING`. In constraints, the entire `USING INDEX` specification is
+ignored, including index names, storage options and nested index definitions.
+
+If parsing a `CREATE TABLE` or `CREATE [UNIQUE] INDEX` fails, Sashimi retries
+once without **everything after the column list**. This can discard storage
+options (`STORAGE`, `PCTFREE`, `SEGMENT CREATION`), compression, caching,
+parallelism, LOB storage and partitioning, as well as other trailing syntax.
+A successful retry keeps the statement. One warning per file lists ignored
+clauses and the distinct first keywords of discarded table and index blocks.
+Statements without a column list are never retried. If the retry fails,
+Sashimi reports the original error.
 
 With `ORACLE` or `DEFAULT`, a line containing only `/` also ends a statement
 outside comments and quoted values, as in SQL*Plus exports.

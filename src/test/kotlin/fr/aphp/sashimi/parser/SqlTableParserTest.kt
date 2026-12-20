@@ -1,12 +1,115 @@
 package fr.aphp.sashimi.parser
 
+import fr.aphp.sashimi.logMessages
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import java.util.logging.Level
 
 class SqlTableParserTest {
     private val parser = SqlTableParser()
+
+    @Test
+    fun `a column check after an index specification remains a constraint`() {
+        val prefix = "CREATE TABLE T (A INT PRIMARY KEY"
+        val suffix = " CHECK (A > 0));"
+        val expected = parser.parse(prefix + suffix).single()
+        assertEquals(1, expected.checks.size)
+        assertEquals(expected, parser.parse("$prefix USING INDEX IX$suffix").single())
+    }
+
+    @Test
+    fun `a SELECT expression is not a column list for retry`() {
+        val result = parser.parseWithDiagnostics("CREATE TABLE T AS SELECT ABS(1) PCTFREE 10;")
+        assertTrue(result.hasSkippedStatements)
+        assertTrue(result.tables.isEmpty())
+    }
+
+    @TestFactory
+    fun `Oracle table attributes preserve columns literals and checks`() =
+        listOf(
+            "STORAGE (INITIAL 65536 NEXT 1048576 BUFFER_POOL DEFAULT)",
+            "PCTFREE 10",
+            "PCTUSED 40",
+            "INITRANS 1",
+            "MAXTRANS 255",
+            "SEGMENT CREATION IMMEDIATE",
+            "COMPRESS",
+            "NOCOMPRESS",
+            "COMPRESS FOR OLTP",
+            "CACHE",
+            "NOCACHE",
+            "MONITORING",
+            "NOMONITORING",
+            "PARALLEL 4",
+            "NOPARALLEL",
+            "ENABLE ROW MOVEMENT",
+            "ROWDEPENDENCIES",
+            "ORGANIZATION HEAP",
+            "LOB (B) STORE AS BASICFILE (NOCACHE)",
+            "LOB (B) STORE AS SECUREFILE (STORAGE(INITIAL 1) TABLESPACE X NOCACHE LOGGING)",
+            "PARTITION BY HASH (B) PARTITIONS 4",
+        ).map { clause ->
+            dynamicTest(clause) {
+                val ddl = """CREATE TABLE T ("A)" VARCHAR(50), B BLOB, CHECK ("A)" <> '); USING INDEX' /* ) */))"""
+                val expected = parser.parse(ddl).single()
+                val result = parser.parseWithDiagnostics("$ddl $clause;")
+                assertFalse(result.hasSkippedStatements)
+                assertEquals(expected, result.tables.single())
+            }
+        }
+
+    @Test
+    fun `attribute warnings never print a trailing literal`() {
+        val sql = "CREATE TABLE T (A INT) 'secret';"
+        val warnings = logMessages(Level.WARNING) { assertEquals(1, parser.parse(sql).size) }
+        assertEquals(listOf("Ignored Oracle physical clauses: table attributes (unknown)"), warnings)
+    }
+
+    @Test
+    fun `valid MySQL table options are kept without a warning`() {
+        val sql = "CREATE TABLE T (A INT) ENGINE=InnoDB COMMENT='x';"
+        val expected = parser.parse("CREATE TABLE T (A INT)", "MYSQL").single()
+        val warnings = logMessages(Level.WARNING) { assertEquals(expected, parser.parse(sql, "MYSQL").single()) }
+        assertTrue(warnings.isEmpty(), warnings.toString())
+    }
+
+    @Test
+    fun `the Oracle export from issue 142 equals the same DDL cleaned by hand`() {
+        val export =
+            """
+            CREATE TABLE "S"."T" (
+              "A" NUMBER(*,0) NOT NULL ENABLE,
+              CONSTRAINT "PK" PRIMARY KEY ("A")
+                USING INDEX PCTFREE 10 INITRANS 2 MAXTRANS 255 COMPUTE STATISTICS
+                STORAGE(INITIAL 65536 NEXT 1048576) TABLESPACE "X" ENABLE
+            ) SEGMENT CREATION IMMEDIATE PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255
+              NOCOMPRESS LOGGING
+              STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645
+                      PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1 BUFFER_POOL DEFAULT
+                      FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)
+              TABLESPACE "X";
+            """.trimIndent()
+        val cleaned = """CREATE TABLE "S"."T" ("A" NUMBER(*,0) NOT NULL, CONSTRAINT "PK" PRIMARY KEY ("A"));"""
+
+        val result = parser.parseWithDiagnostics(export)
+
+        assertFalse(result.hasSkippedStatements)
+        assertEquals(parser.parse(cleaned).single(), result.tables.single())
+    }
+
+    @Test
+    fun `index specifications stop before the next constraint in CREATE and ALTER`() {
+        val key = "CONSTRAINT PK PRIMARY KEY (A)"
+        val columns = "CREATE TABLE T (A INT, B INT"
+        val expected = parser.parse("$columns, $key, UNIQUE (B));").single()
+        for (spec in listOf("PK_I", "(CREATE UNIQUE INDEX PK_I ON T (A, B)) ENABLE", "STORAGE(INITIAL 1) ENABLE")) {
+            val constraint = "$key USING INDEX $spec"
+            assertEquals(expected, parser.parse("$columns, $constraint, UNIQUE (B));").single())
+            assertEquals(expected, parser.parse("$columns); ALTER TABLE T ADD $constraint, ADD UNIQUE (B);").single())
+        }
+    }
 
     @Test
     fun `CHECK source preserves nested syntax quoted tokens and comments across CREATE and ALTER`() {
