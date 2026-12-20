@@ -21,6 +21,7 @@ internal class DdlScript(
         private val alterPrefixDelta: Int? = null,
         val createKind: CreateKind? = null,
         val attributes: TrailingAttributes? = null,
+        val commentTarget: String? = null,
     ) {
         val addsConstraints: Boolean get() = alterPrefixDelta != null
         val createTableName: String? get() = if (createKind == CreateKind.TABLE) table else null
@@ -71,7 +72,16 @@ internal class DdlScript(
         ) {
             val checks = scanned.extractCheckConditions(originalSql)
             statements.add(
-                Statement(text, start, table?.name, checks, alterPrefixDelta, createKind, attributes),
+                Statement(
+                    sql = text,
+                    offset = start,
+                    table = table?.name,
+                    checkSources = checks,
+                    alterPrefixDelta = alterPrefixDelta,
+                    createKind = createKind,
+                    attributes = attributes,
+                    commentTarget = tokens.commentTarget(originalSql),
+                ),
             )
         }
 
@@ -195,7 +205,6 @@ internal class DdlScript(
     }
 
     private companion object {
-        const val TARGET_AFTER_THREE_KEYWORDS = 3
         val indexKinds = setOf("INDEX", "UNIQUE")
         val createKinds = indexKinds + setOf("TABLE", "TEMPORARY", "GLOBAL")
         val namePrefixes = setOf("(", ",", ".", "CONSTRAINT", "DEFAULT", "TABLE", "ON", "REFERENCES")
@@ -231,6 +240,8 @@ private fun List<MatchResult>.createKind(): DdlScript.CreateKind? =
             DdlScript.CreateKind.INDEX
         else -> null
     }
+
+internal const val TARGET_AFTER_THREE_KEYWORDS = 3
 
 private val constraintStarts = setOf("PRIMARY", "UNIQUE", "FOREIGN", "CHECK")
 private val tableModifiers = setOf("GLOBAL", "LOCAL", "PRIVATE", "TEMPORARY", "TEMP", "UNLOGGED")

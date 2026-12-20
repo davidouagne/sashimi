@@ -173,11 +173,23 @@ class SqlTableParserTest {
             COMMENT ON TABLE "T" IS 'first';
             COMMENT ON TABLE T IS 'later';
             COMMENT ON COLUMN "T"."ENDE" IS 'first';
-            COMMENT ON COLUMN T.ENDE IS 'later';
+            COMMENT ON COLUMN T.ende IS 'later';
+            COMMENT ON COLUMN T.ende IS 'later';
             """.trimIndent()
-        val table = parser.parse(sql).single()
-        assertEquals("first", table.comment)
-        assertEquals(listOf("first", null), table.columns.map { it.comment })
+        val warnings =
+            logMessages(Level.WARNING) {
+                val table = parser.parse(sql).single()
+                assertEquals("first", table.comment)
+                assertEquals(listOf("first", null), table.columns.map { it.comment })
+            }
+        assertEquals(
+            listOf(
+                "duplicate COMMENT ON TABLE T: ignored",
+                "duplicate COMMENT ON COLUMN T.ende: ignored",
+                "duplicate COMMENT ON COLUMN T.ende: ignored",
+            ),
+            warnings,
+        )
     }
 
     @Test

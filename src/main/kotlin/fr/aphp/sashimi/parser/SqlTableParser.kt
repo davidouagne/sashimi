@@ -59,9 +59,9 @@ class SqlTableParser {
         val parser = DSL.using(dialect).parser()
         val recovered = DdlScript.CreateKind.entries.associateWith { mutableSetOf<String?>() }
         var skipped = false
-        val skippedTables = mutableSetOf<String>()
+        val skippedTables = mutableSetOf<Name>()
         val definitions = TableDefinitions(log::warn)
-        val comments = mutableListOf<QOM.CommentOn>()
+        val comments = SqlComments()
         for (statement in script.statements) {
             val original = parser.tryParse(statement.sql)
             val parsed =
@@ -73,13 +73,13 @@ class SqlTableParser {
             if (parsed == null) {
                 logSkipped(sql, statement, checkNotNull(original.exceptionOrNull()))
                 skipped = true
-                statement.createTableName?.let { skippedTables.add(parser.parseName(it).unquotedName().toString()) }
+                statement.createTableName?.let { skippedTables.add(parser.parseName(it)) }
                 continue
             }
             for (query in parsed.`$queries`()) {
                 when (query) {
                     is QOM.CreateTable -> definitions.accept(query, statement)
-                    is QOM.CommentOn -> comments.add(query)
+                    is QOM.CommentOn -> comments.add(query, statement.commentTarget)
                 }
             }
         }
@@ -87,7 +87,8 @@ class SqlTableParser {
         warnIgnored(script.ignored, recovered)
 
         val tables = definitions.tables.map { definitions.toSqlTable(it, comments, dateIncludesTime = isOracle) }
-        return ParseResult(tables, skipped, skippedTables)
+        comments.warnUnused(skippedTables, log::warn)
+        return ParseResult(tables, skipped, skippedTables.mapTo(mutableSetOf()) { it.unquotedName().toString() })
     }
 
     private fun warnIgnored(
@@ -140,7 +141,7 @@ class SqlTableParser {
 
     private fun TableDefinitions.toSqlTable(
         ct: QOM.CreateTable,
-        comments: List<QOM.CommentOn>,
+        comments: SqlComments,
         dateIncludesTime: Boolean,
     ): SqlTable {
         val table = ct.`$table`()
@@ -193,13 +194,13 @@ class SqlTableParser {
                     precision = field.dataType.precision(),
                     scale = field.dataType.scale(),
                     nullable = field.dataType.nullability().nullable(),
-                    comment = comments.commentFor(columnName) { it.`$field`()?.qualifiedName },
+                    comment = comments.attachToColumn(columnName),
                 )
             }
 
         return SqlTable(
             name = table.qualifiedName.unquotedName().toString(),
-            comment = comments.commentFor(table.qualifiedName) { it.`$table`()?.qualifiedName },
+            comment = comments.attachToTable(table.qualifiedName),
             columns = columns,
             primaryKeyColumns = primaryKeyColumns,
             foreignKeys = foreignKeys,
@@ -221,13 +222,4 @@ class SqlTableParser {
                     .toString(),
             targetColumns = fk.`$referencesFields`().map { it.unqualifiedName.unquotedName().toString() },
         )
-
-    private fun List<QOM.CommentOn>.commentFor(
-        name: Name,
-        target: (QOM.CommentOn) -> Name?,
-    ): String? =
-        firstOrNull { target(it) == name }
-            ?.`$comment`()
-            ?.comment
-            ?.takeIf { it.isNotBlank() }
 }
