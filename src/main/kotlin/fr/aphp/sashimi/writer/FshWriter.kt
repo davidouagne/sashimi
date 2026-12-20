@@ -188,10 +188,7 @@ class FshWriter {
                 // ── Textual metadata ──────────────────────────────────────
                 el.definition
                     ?.takeIf { it.isNotBlank() }
-                    ?.let { definition ->
-                        val escaped = definition.lines().joinToString("\\n") { it.fsh() }
-                        appendLine("* $fshPath ^definition = \"$escaped\"")
-                    }
+                    ?.let { appendLine("* $fshPath ^definition = ${it.fshQuoted()}") }
 
                 el.comment
                     ?.takeIf { it.isNotBlank() }
@@ -309,7 +306,7 @@ class FshWriter {
 
     // ── String utilities ────────────────────────────────────────────────
 
-    /** Escapes quotes and replaces line breaks. */
+    /** Escapes quotes and backslashes and joins lines with spaces, for values written on one line. */
     private fun String.fsh() =
         replace("\\", "\\\\")
             .replace("\"", "\\\"")
@@ -317,8 +314,11 @@ class FshWriter {
             .replace("\n", " ")
             .replace("\r", " ")
 
-    /** Chooses triple-quote syntax if the string contains line breaks. */
-    private fun String.fshQuoted(): String = if (contains('\n')) "\"\"\"${this}\"\"\"" else "\"${this.fsh()}\""
+    /**
+     * Wraps the text in double quotes, escaping it and encoding each line break as `\n`, so SUSHI reads it
+     * back unchanged (triple-quoted strings lose indentation and blank lines).
+     */
+    private fun String.fshQuoted(): String = lines().joinToString("\\n", prefix = "\"", postfix = "\"") { it.fsh() }
 
     private fun String.capitalize() = replaceFirstChar { it.uppercaseChar() }
 

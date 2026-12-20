@@ -338,6 +338,38 @@ class FshWriterTest {
         }
     }
 
+    // ── Text metadata ─────────────────────────────────────────────────────
+
+    @Nested
+    inner class TextMetadata {
+        @TestFactory
+        fun `text fields preserve whitespace and escape delimiters on one FSH line`(): List<DynamicTest> =
+            listOf(
+                "before \"\"\"\nafter" to "before \\\"\\\"\\\"\\nafter",
+                "\n\nfirst\n\n" to "\\n\\nfirst\\n\\n",
+                "  a\n  b" to "  a\\n  b",
+                "first\nsecond" to "first\\nsecond",
+                "a\r\nb\rc" to "a\\nb\\nc",
+                "one \"line\" \\ path" to "one \\\"line\\\" \\\\ path",
+            ).map { (text, escaped) ->
+                dynamicTest(escaped) {
+                    val model = mapper.map(parser.parse("CREATE TABLE T (NOTE TEXT);")).successes.single()
+                    model.description = text
+                    val note = model.differential.element.single { it.path == "T.note" }
+                    note.definition = text
+                    note.comment = text
+                    note.requirements = text
+
+                    val lines = writer.write(model).lines()
+                    val prefixes =
+                        listOf("Description:", "* note ^definition =", "* note ^comment =", "* note ^requirements =")
+                    for (prefix in prefixes) {
+                        assertEquals("$prefix \"$escaped\"", lines.single { it.startsWith(prefix) })
+                    }
+                }
+            }
+    }
+
     // ── Reference table: full case ─────────────────────────────
 
     @Nested
