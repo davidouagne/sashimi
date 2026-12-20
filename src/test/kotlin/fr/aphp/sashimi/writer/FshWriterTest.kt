@@ -255,13 +255,14 @@ class FshWriterTest {
         @Test
         fun `full invariant block generated`() {
             val fsh = fsh(ddl)
+            val body = "(note.exists()) or (startDate.exists())"
             assertContains(
                 fsh,
                 "Invariant: chk-note",
                 "Description: \"note IS NOT NULL OR start_date IS NOT NULL\"",
-                "Severity: #warning",
+                "Severity: #error",
+                "Expression: \"($body).empty() or ($body)\"",
             )
-            assertFalse("Expression:" in fsh)
         }
 
         @Test
@@ -284,9 +285,16 @@ class FshWriterTest {
                 "* x 1..1 string",
                 "* obeys required-x",
                 "Description: \"\\\"X\\\" IS NOT NULL\"",
-                "Severity: #warning",
+                "Severity: #error",
+                "Expression: \"x.exists()\"",
             )
-            assertFalse("Expression:" in output)
+        }
+
+        @Test
+        fun `FSH escapes quotes and backslashes in translated expressions`() {
+            val output = fsh("""CREATE TABLE T (NOTE VARCHAR(30), CHECK (NOTE = 'O''Neil\x"'));""")
+            val body = """note = 'O\\'Neil\\\\x\"'"""
+            assertContains(output, "Expression: \"($body).empty() or ($body)\"")
         }
 
         @Test

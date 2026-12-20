@@ -59,5 +59,6 @@ Characteristics: #can-be-target
 
 Invariant: ch1-fall-fachrichtung
 Description: "beginn <= ende"
-Severity: #warning
+Expression: "(beginn.value <= ende).empty() or (beginn.value <= ende)"
+Severity: #error
 

@@ -40,6 +40,8 @@ dependencies {
 
     // Tests
     testImplementation(kotlin("test"))
+    testImplementation("org.fhir:ucum:1.0.9")
+    testImplementation("ca.uhn.hapi.fhir:hapi-fhir-caching-caffeine:$hapiVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

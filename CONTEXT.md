@@ -4,20 +4,23 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 
 ## SQL-side vocabulary
 
-- **SQL dialect** is the source database dialect selected with `--dialect`. Sashimi uses the same jOOQ parse dialect (`DEFAULT`) for `ORACLE` and `DEFAULT`. For `ORACLE`, it also records on each SQL Table that `DATE` includes a time.
+- **SQL dialect** is the source database dialect selected with `--dialect`. Sashimi uses the same jOOQ parse dialect (`DEFAULT`) for `ORACLE` and `DEFAULT`. Each SQL Table records the dialect it was read in: for `ORACLE`, `DATE` includes a time and an empty string literal is NULL; for `MYSQL`, string comparisons depend on collation, so CHECK constraints comparing strings stay documentary.
 - **SQL Table**: a name, SQL Columns and constraints declared by `CREATE TABLE`. Later `ALTER TABLE … ADD` statements can add a Primary Key, Foreign Keys, Unique Keys and Check Constraints in file order. A table may carry a comment (`COMMENT ON TABLE`). When several comments target the same table or column, the first one wins; a comment that matches nothing or repeats a target is reported as a warning.
 - **SQL Column**: one column of a SQL Table — a name, a SQL type (with optional length/precision/scale), a nullability, and an optional column-level comment (`COMMENT ON COLUMN`).
 - **Primary Key**: the set of SQL Column names that uniquely identify a row in a SQL Table.
 - **Foreign Key**: a set of local SQL Column names referencing a set of SQL Column names on a target SQL Table.
 - **Unique Key**: a named set of SQL Column names constrained to unique values.
 - **Check Constraint**: a named or anonymous boolean condition attached to a SQL Table. A Check Constraint of the form `column IS NOT NULL` also forces that column's cardinality (see Not-Null-Forcing Column below), on top of being rendered as an Invariant.
+- **Translatable Check Constraint**: a Check Constraint whose whole condition can be expressed in FHIRPath with SQL CHECK semantics under [ADR-0006](docs/adr/0006-translate-check-invariants.md).
 - **Not-Null-Forcing Column**: a SQL Column made non-nullable by a Check Constraint even though its own DDL nullability clause allows NULL. Distinct from the SQL Column's own nullability, which is a separate DDL fact.
 
 ## FHIR-side vocabulary
 
 - **Logical Model**: the FHIR StructureDefinition produced for one SQL Table (`kind = logical`, `derivation = specialization`).
 - **Stub Logical Model**: a minimal Logical Model for a foreign key target table missing from the input DDL. It contains only the referenced columns, in first-reference order. Each takes its FHIR type from the first corresponding local column.
-- **Invariant**: an `ElementDefinition.constraint` on the Logical Model's root element. It documents the original SQL CHECK condition with severity `#warning` and no executable expression. See [ADR-0005](docs/adr/0005-document-check-invariants.md).
+- **Invariant**: an `ElementDefinition.constraint` on the Logical Model's root element. Its description preserves the original SQL CHECK condition as specified by [ADR-0005](docs/adr/0005-document-check-invariants.md).
+- **Enforced Invariant**: an Invariant with a FHIRPath expression translated from a Translatable Check Constraint and severity `#error`.
+- **Documentary Invariant**: an Invariant with severity `#warning` that documents the source condition without an expression.
 - **Backbone Element**: an ElementDefinition whose FHIR type is `BackboneElement` rather than a primitive/complex FHIR type, itself carrying nested child ElementDefinitions. Wraps a SQL Column's own element whenever that column carries at least one structural fact (Primary Key membership, Foreign Key participation, Unique Key membership, numeric precision) — replaced the extension-based representation used before [wayfinder map #18](https://github.com/davidouagne/sashimi/issues/18) (see `docs/adr/0001-backbone-element-over-extensions-for-column-facts.md` and `docs/backbone-element-migration-spec.md`).
 
 ## Mapping rules (SQL → FHIR)
@@ -33,7 +36,7 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 | Foreign Key                            | Backbone Element child group `.fkN.reference: Reference(target Logical Model)` + `.fkN.targetColumn: string`, one group per distinct Foreign Key, always indexed from `fk1` even for a single FK |
 | Unique Key member                      | Backbone Element child `.uniqueKeyName: string` (the resolved constraint name) |
 | Numeric precision / scale              | Backbone Element children `.precision: integer` / `.scale: integer` |
-| Check Constraint                       | Invariant on the Logical Model's root element            |
+| Check Constraint                       | Enforced Invariant if translatable, otherwise Documentary Invariant |
 
 **Element texts.** Every generated column and Backbone Element child has a one-line `short` and an explicit FSH `^definition`. A column comment documents the column itself, including a Backbone Element wrapper. Its definition keeps line breaks. Without a comment, the text uses the SQL column and table names. Backbone Element children describe their own role. The root keeps the model's Title and Description.
 

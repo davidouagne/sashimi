@@ -669,27 +669,32 @@ Characteristics: #can-be-target
 
 Invariant: b-dt-bit-1139320821
 Description: "SUPPRESS_INFORMATION IN (0,1)"
-Severity: #warning
+Expression: "(suppressInformation.value in (0 | 1)).empty() or (suppressInformation.value in (0 | 1))"
+Severity: #error
 
 
 Invariant: b-dt-bit-1391092559
 Description: "STATISTIK IN (0,1)"
-Severity: #warning
+Expression: "(statistik.value in (0 | 1)).empty() or (statistik.value in (0 | 1))"
+Severity: #error
 
 
 Invariant: b-dt-bit-139947068
 Description: "SATISFACTION_SURVEY IN (0,1)"
-Severity: #warning
+Expression: "(satisfactionSurvey.value in (0 | 1)).empty() or (satisfactionSurvey.value in (0 | 1))"
+Severity: #error
 
 
 Invariant: b-dt-bit-1706657627
 Description: "SEALED IN (0,1)"
-Severity: #warning
+Expression: "(sealed.value in (0 | 1)).empty() or (sealed.value in (0 | 1))"
+Severity: #error
 
 
 Invariant: b-dt-bit-836431922
 Description: "ISIDENTIFIED IN (0,1)"
-Severity: #warning
+Expression: "(isidentified.value in (0 | 1)).empty() or (isidentified.value in (0 | 1))"
+Severity: #error
 
 
 Invariant: b-dt-date-1089066878
@@ -724,17 +729,20 @@ Severity: #warning
 
 Invariant: ch10-fall
 Description: "vorst_adat < aufndat"
-Severity: #warning
+Expression: "(vorstAdat < aufndat).empty() or (vorstAdat < aufndat)"
+Severity: #error
 
 
 Invariant: ch11-fall
 Description: "(neugeborenes = 'J' and aufndat <= entldat)or (neugeborenes = 'N' and aufndat <entldat)"
-Severity: #warning
+Expression: "(((neugeborenes = 'J') and (aufndat <= entldat)) or ((neugeborenes = 'N') and (aufndat < entldat))).empty() or (((neugeborenes = 'J') and (aufndat <= entldat)) or ((neugeborenes = 'N') and (aufndat < entldat)))"
+Severity: #error
 
 
 Invariant: ch12-fall
 Description: "einreise = 'J'"
-Severity: #warning
+Expression: "(einreise = 'J').empty() or (einreise = 'J')"
+Severity: #error
 
 
 Invariant: ch15-fall
@@ -744,17 +752,20 @@ Severity: #warning
 
 Invariant: ch17-fall
 Description: "Falltyp != 0 OR (vorst_adat IS NULL AND AUFNDAT IS NULL AND AKTSTATNR IS NULL)"
-Severity: #warning
+Expression: "((falltyp.value != 0) or (((vorstAdat.empty()) and (aufndat.empty())) and (aktstatnr.value.empty()))).empty() or ((falltyp.value != 0) or (((vorstAdat.empty()) and (aufndat.empty())) and (aktstatnr.value.empty())))"
+Severity: #error
 
 
 Invariant: ch18-fall
 Description: "termin in ('B', 'U')"
-Severity: #warning
+Expression: "(termin in ('B' | 'U')).empty() or (termin in ('B' | 'U'))"
+Severity: #error
 
 
 Invariant: ch1-fall
 Description: "aktstatnr != 10 or vorst_adat is not null"
-Severity: #warning
+Expression: "((aktstatnr.value != 10) or (vorstAdat.exists())).empty() or ((aktstatnr.value != 10) or (vorstAdat.exists()))"
+Severity: #error
 
 
 Invariant: ch20-fall
@@ -764,12 +775,14 @@ Severity: #warning
 
 Invariant: ch21-fall
 Description: "Not (EINREISE Is NULL And EINREISEDATUM Is Not NULL)"
-Severity: #warning
+Expression: "(((einreise.empty()) and (einreisedatum.exists())).not()).empty() or (((einreise.empty()) and (einreisedatum.exists())).not())"
+Severity: #error
 
 
 Invariant: ch22-fall
 Description: "ENTLFAEHIGID IN ('2','4') OR ARBEITSUNFAEHIG_BIS IS NULL"
-Severity: #warning
+Expression: "((entlfaehigid in ('2' | '4')) or (arbeitsunfaehigBis.empty())).empty() or ((entlfaehigid in ('2' | '4')) or (arbeitsunfaehigBis.empty()))"
+Severity: #error
 
 
 Invariant: ch3-fall
@@ -779,7 +792,8 @@ Severity: #warning
 
 Invariant: ch4-fall
 Description: "fallnr != '0' and (fallnr is not null or falltyp not in (1,2,5))"
-Severity: #warning
+Expression: "((fallnr.value != '0') and ((fallnr.value.exists()) or ((falltyp.value in (1 | 2 | 5)).not()))).empty() or ((fallnr.value != '0') and ((fallnr.value.exists()) or ((falltyp.value in (1 | 2 | 5)).not())))"
+Severity: #error
 
 
 Invariant: ch5-fall
@@ -789,17 +803,20 @@ Severity: #warning
 
 Invariant: ch8-fall
 Description: "falltyp = 2 and entldat is not null and aufndat is not null or falltyp != 2"
-Severity: #warning
+Expression: "((((falltyp.value = 2) and (entldat.exists())) and (aufndat.exists())) or (falltyp.value != 2)).empty() or ((((falltyp.value = 2) and (entldat.exists())) and (aufndat.exists())) or (falltyp.value != 2))"
+Severity: #error
 
 
 Invariant: ch9-fall
 Description: "neugeborenes in ('J','N')"
-Severity: #warning
+Expression: "(neugeborenes in ('J' | 'N')).empty() or (neugeborenes in ('J' | 'N'))"
+Severity: #error
 
 
 Invariant: sys-c00108111
 Description: "\"FALLID\" IS NOT NULL"
-Severity: #warning
+Expression: "fallid.value.exists()"
+Severity: #error
 
 
 Invariant: sys-c00108112
@@ -814,12 +831,14 @@ Severity: #warning
 
 Invariant: sys-c00108114
 Description: "\"NEUGEBORENES\" IS NOT NULL"
-Severity: #warning
+Expression: "neugeborenes.exists()"
+Severity: #error
 
 
 Invariant: sys-c00108115
 Description: "\"STATISTIK\" IS NOT NULL"
-Severity: #warning
+Expression: "statistik.value.exists()"
+Severity: #error
 
 
 Invariant: sys-c00108116
@@ -829,12 +848,14 @@ Severity: #warning
 
 Invariant: sys-c00108117
 Description: "\"MEDICALCASESTAYTYPE\" IS NOT NULL"
-Severity: #warning
+Expression: "medicalcasestaytype.value.exists()"
+Severity: #error
 
 
 Invariant: sys-c00108118
 Description: "\"CASEMARK\" IS NOT NULL"
-Severity: #warning
+Expression: "casemark.value.exists()"
+Severity: #error
 
 
 Invariant: sys-c00108119

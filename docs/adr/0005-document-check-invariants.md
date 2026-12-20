@@ -1,6 +1,7 @@
 # Document SQL CHECK conditions until FHIRPath translation is available
 
-**Status:** accepted (see [#116](https://github.com/davidouagne/sashimi/issues/116))
+**Status:** accepted (see [#116](https://github.com/davidouagne/sashimi/issues/116)); partly superseded by
+[ADR-0006](0006-translate-check-invariants.md) for translatable checks
 
 ## Context
 

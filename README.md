@@ -83,9 +83,13 @@ target or a second primary key triggers a warning without changing the exit
 code. Other ALTER actions are ignored without a diagnostic and do not
 affect the exit code.
 
-CHECK invariants document the original SQL condition with `Severity: #warning`.
-They omit `Expression` until FHIRPath translation is available. A CHECK of
-the form `column IS NOT NULL` still makes the column mandatory.
+CHECK invariants preserve the original condition in their description.
+Sashimi emits a FHIRPath expression with `Severity: #error` when the entire
+condition can be translated. Supported operations include null tests, comparisons,
+`IN`, `BETWEEN` and Boolean combinations. A CHECK of the form `column IS NOT NULL`
+also makes the column mandatory. Other checks remain documentation with
+`Severity: #warning` and no expression. The INFO summary counts translations.
+DEBUG logs explain each exclusion. See [the translation rules](docs/adr/0006-translate-check-invariants.md).
 
 For all dialects, Sashimi ignores Oracle constraint states (`ENABLE`, `DISABLE`,
 `VALIDATE`, `NOVALIDATE`, `RELY`, `NORELY`), `TABLESPACE <name>`, `LOGGING`
