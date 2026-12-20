@@ -298,12 +298,14 @@ Characteristics: #can-be-target
 
 Invariant: sys-c00121080
 Description: "\"WERTID\" IS NOT NULL"
-Severity: #warning
+Expression: "wertid.value.exists()"
+Severity: #error
 
 
 Invariant: sys-c00121081
 Description: "\"ZEITPUNKT\" IS NOT NULL"
-Severity: #warning
+Expression: "zeitpunkt.exists()"
+Severity: #error
 
 
 Invariant: sys-c00121082

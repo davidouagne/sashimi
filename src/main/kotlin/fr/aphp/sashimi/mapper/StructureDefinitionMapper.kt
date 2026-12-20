@@ -133,11 +133,17 @@ class StructureDefinitionMapper {
             failures += TableMappingFailure(tableName, exception)
         }
 
-        val successes =
-            mappedPairs.mapNotNull { (table, sd) ->
-                sd.takeIf { table.name !in collisionExceptionByTableName }
-            }
+        val mapped = mappedPairs.filter { (table, _) -> table.name !in collisionExceptionByTableName }
+        val successes = mapped.map { (_, sd) -> sd }
 
+        // Only tables that mapped count: a failed table already has its own ERROR.
+        val translated =
+            successes.sumOf { sd ->
+                sd.differential.elementFirstRep.constraint
+                    .count { it.hasExpression() }
+            }
+        val total = mapped.sumOf { (table, _) -> table.checks.size }
+        log.info("{} of {} CHECK constraints translated to FHIRPath", translated, total)
         return MappingResult(successes, failures)
     }
 
@@ -188,6 +194,9 @@ class StructureDefinitionMapper {
             }
         }
 
+        val contexts = buildColumnContexts(table)
+        val translator = CheckTranslator(contexts.associateBy { it.column.name }, table.sourceDialect)
+
         // Root element + CHECK invariants
         val rootEl =
             rootElement(sdName).apply {
@@ -218,7 +227,16 @@ class StructureDefinitionMapper {
                     addConstraint(
                         ElementDefinition.ElementDefinitionConstraintComponent().apply {
                             this.key = key
-                            severity = ElementDefinition.ConstraintSeverity.WARNING
+                            expression =
+                                translator.translate(check.condition) { reason ->
+                                    log.debug("CHECK {}.{} not translated: {}", table.name, key, reason)
+                                }
+                            severity =
+                                if (hasExpression()) {
+                                    ElementDefinition.ConstraintSeverity.ERROR
+                                } else {
+                                    ElementDefinition.ConstraintSeverity.WARNING
+                                }
                             human = invariantDescription(key, check.sourceText, normalizedCondition)
                         },
                     )
@@ -228,7 +246,7 @@ class StructureDefinitionMapper {
 
         // One or more ElementDefinitions per column (BackboneElement + children if the column
         // carries at least one fact), context precomputed in a single pass
-        buildColumnContexts(table).forEach { context ->
+        contexts.forEach { context ->
             buildColumnElements(context, sdName).forEach { sd.differential.addElement(it) }
         }
         return sd
@@ -237,7 +255,7 @@ class StructureDefinitionMapper {
     // ─────────────────────────────────────────────────────────────────────────
 
     /** All facts about a column (cardinality, PK, FK, unique) resolved in a single pass over [SqlTable]. */
-    private data class ColumnContext(
+    internal data class ColumnContext(
         val tableName: String,
         val column: SqlColumn,
         val fhirType: String,
@@ -246,7 +264,10 @@ class StructureDefinitionMapper {
         val isPrimaryKey: Boolean,
         val foreignKeys: List<SqlForeignKey>,
         val uniqueKey: SqlUniqueKey?,
-    )
+    ) {
+        val elementName = column.name.toCamelCase()
+        val wrapped = isPrimaryKey || foreignKeys.isNotEmpty() || uniqueKey != null || column.precision > 0
+    }
 
     private fun buildColumnContexts(table: SqlTable): List<ColumnContext> =
         table.columns.map { column ->
@@ -277,16 +298,10 @@ class StructureDefinitionMapper {
         parentPath: String,
     ): List<ElementDefinition> {
         val column = context.column
-        val elementPath = "$parentPath.${column.name.toCamelCase()}"
+        val elementPath = "$parentPath.${context.elementName}"
         val texts = ColumnTexts(column.name)
         val columnText = texts.column(context.tableName, column.comment)
-        val hasFacts =
-            context.isPrimaryKey ||
-                context.foreignKeys.isNotEmpty() ||
-                context.uniqueKey != null ||
-                column.precision > 0
-
-        if (!hasFacts) return listOf(buildPrimitiveElement(context, elementPath, columnText))
+        if (!context.wrapped) return listOf(buildPrimitiveElement(context, elementPath, columnText))
 
         val elements = mutableListOf<ElementDefinition>()
 

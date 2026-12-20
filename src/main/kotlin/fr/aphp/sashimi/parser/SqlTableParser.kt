@@ -86,10 +86,18 @@ class SqlTableParser {
 
         warnIgnored(script.ignored, recovered)
 
-        val tables = definitions.tables.map { definitions.toSqlTable(it, comments, dateIncludesTime = isOracle) }
+        val sourceDialect = dialect.sourceDialect(isOracle)
+        val tables = definitions.tables.map { definitions.toSqlTable(it, comments, sourceDialect) }
         comments.warnUnused(skippedTables, log::warn)
         return ParseResult(tables, skipped, skippedTables.mapTo(mutableSetOf()) { it.unquotedName().toString() })
     }
+
+    private fun SQLDialect.sourceDialect(isOracle: Boolean): SourceDialect =
+        when {
+            isOracle -> SourceDialect.ORACLE
+            this == SQLDialect.MYSQL -> SourceDialect.MYSQL
+            else -> SourceDialect.DEFAULT
+        }
 
     private fun warnIgnored(
         clauses: Set<String>,
@@ -142,7 +150,7 @@ class SqlTableParser {
     private fun TableDefinitions.toSqlTable(
         ct: QOM.CreateTable,
         comments: SqlComments,
-        dateIncludesTime: Boolean,
+        dialect: SourceDialect,
     ): SqlTable {
         val table = ct.`$table`()
         val elements = ct.`$tableElements`()
@@ -174,16 +182,6 @@ class SqlTableParser {
                     )
                 }
 
-        val checks: List<SqlCheckConstraint> =
-            checkConstraints.map { check ->
-                SqlCheckConstraint(
-                    // check.$name().last() returns "" (not null) for an anonymous CHECK
-                    name = check.`$name`().last()?.takeIf { it.isNotBlank() },
-                    conditionText = postgres.render(check.`$condition`()),
-                    sourceText = sourceOf(check),
-                )
-            }
-
         val columns: List<SqlColumn> =
             fields.map { field ->
                 val columnName = table.qualifiedName.append(field.qualifiedName)
@@ -205,11 +203,20 @@ class SqlTableParser {
             primaryKeyColumns = primaryKeyColumns,
             foreignKeys = foreignKeys,
             uniqueKeys = uniqueKeys,
-            checks = checks,
+            checks = checkConstraints.map { toSqlCheck(it) },
             notNullColumns = notNullColumns,
-            dateIncludesTime = dateIncludesTime,
+            dateIncludesTime = dialect == SourceDialect.ORACLE,
+            sourceDialect = dialect,
         )
     }
+
+    private fun TableDefinitions.toSqlCheck(check: QOM.Check) =
+        SqlCheckConstraint(
+            name = check.`$name`().last()?.takeIf { it.isNotBlank() },
+            conditionText = postgres.render(check.`$condition`()),
+            sourceText = sourceOf(check),
+            condition = check.`$condition`().toCheckCondition(),
+        )
 
     private fun toSqlForeignKey(fk: QOM.ForeignKey): SqlForeignKey =
         SqlForeignKey(

@@ -50,15 +50,18 @@ Characteristics: #can-be-target
 
 Invariant: chk-a-0
 Description: "a > 0"
-Severity: #warning
+Expression: "(a.value > 0).empty() or (a.value > 0)"
+Severity: #error
 
 
 Invariant: chk-b-0
 Description: "b > 0"
-Severity: #warning
+Expression: "(b.value > 0).empty() or (b.value > 0)"
+Severity: #error
 
 
 Invariant: chk-id-is-not-null
 Description: "id IS NOT NULL"
-Severity: #warning
+Expression: "id.value.exists()"
+Severity: #error
 

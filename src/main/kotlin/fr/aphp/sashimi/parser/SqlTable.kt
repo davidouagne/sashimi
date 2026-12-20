@@ -16,6 +16,7 @@ data class SqlTable(
     val checks: List<SqlCheckConstraint>,
     val notNullColumns: Set<String>,
     val dateIncludesTime: Boolean = false,
+    val sourceDialect: SourceDialect = SourceDialect.DEFAULT,
 )
 
 /** Pure DDL fact: [nullable] is never merged with [SqlTable.notNullColumns] here. */
@@ -48,4 +49,5 @@ data class SqlCheckConstraint(
     val name: String?,
     val conditionText: String,
     val sourceText: String? = null,
+    val condition: CheckCondition = CheckCondition.Unsupported("condition unavailable"),
 )
