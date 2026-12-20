@@ -1,0 +1,21 @@
+---
+status: proposed (target 2.0.0)
+---
+
+# Normalize DDL by whitelist before parsing with jOOQ DEFAULT
+
+Sashimi transcribes only Data Knowledge (see `CONTEXT.md`). jOOQ's free edition has no Oracle parser, so an Oracle DDL is parsed with `SQLDialect.DEFAULT`. Until 1.x, Sashimi erased a fixed list of Oracle Physical Details before parsing. Any clause missing from that list, such as `STORAGE`, `PARTITION BY` or `LOB … STORE AS`, made jOOQ reject the whole statement. That lost the table's Data Knowledge.
+
+For 2.0.0, a Dialect Normalization step rewrites the DDL into standard SQL by keeping only what carries Data Knowledge. All other content is discarded:
+
+- **Statements.** Only `CREATE TABLE`, `ALTER TABLE … ADD` constraint, `COMMENT ON` and `CREATE UNIQUE INDEX` are kept, in every dialect.
+- **Table definitions.** Everything after the column list of a `CREATE TABLE` is dropped. Each column or constraint keeps only its name, type, `NOT NULL`, `CONSTRAINT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES` and `CHECK`.
+- **Oracle only.** Oracle types are rewritten to standard types with an explicit mapping. `CHECK` conditions are captured verbatim before jOOQ sees them, so an Oracle-only function can no longer make a table unparseable.
+
+Discarded Physical Details are summarized once per file. Each Knowledge Loss is reported as a warning with its location and does not change the exit code. Only a skipped statement that the whitelist keeps changes the exit code, to 1.
+
+## Considered Options
+
+- **Keep extending the blacklist.** Rejected: every new export option breaks parsing again, and the failure loses Data Knowledge rather than a Physical Detail.
+- **Buy a commercial jOOQ edition for `SQLDialect.ORACLE`.** Rejected: it adds a licence cost and dependency for an open-source tool. It would also parse Physical Details that Sashimi then has to ignore.
+- **Write an Oracle DDL grammar.** Rejected: much more work than the whitelist, for Physical Details Sashimi does not need.

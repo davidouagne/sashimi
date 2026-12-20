@@ -25,6 +25,8 @@ The type list is deliberately short — no `ci`, `refactor`, `perf` or `revert`,
 
 **`deps`**: sashimi ships an **uber-jar** that bundles its dependencies, so a dependency fix (security or otherwise) only reaches users through a new release. `deps` is visible in the changelog and releasable under release-please; Dependabot's `gradle` updates use it. Consequence: only `feat`, `fix` and `deps` trigger a release (`docs` is hidden, ADR-0003 §2).
 
+**Breaking changes**: mark the commit with `!` after the type or scope (`feat(mapper)!: …`) and add a `BREAKING CHANGE:` footer saying what users must change. release-please then proposes the next major version. The first breaking commit opens that release PR. It stays open and collects the later commits until the major version's scope is complete. A maintainer merges it only then.
+
 ## 3. DCO signoff
 
 Every commit must carry a `Signed-off-by:` trailer (Developer Certificate of Origin), checked by an inline script (`git rev-list --no-merges` + `grep -E '^Signed-off-by: .+ <.+>$'`). The repository setting "Require contributors to sign off on web-based commits" is enabled for commits made through the GitHub UI.
