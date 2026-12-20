@@ -5,8 +5,7 @@ Logical: OsMupMessungen
 Parent: Base
 Id: os-mup-messungen
 Title: "OS_MUP.MESSUNGEN"
-Description: """Faux Comment
-avec retour à la ligne"""
+Description: "Faux Comment\navec retour à la ligne"
 Characteristics: #can-be-target
 
 * obeys sys-c00121080
