@@ -5,7 +5,7 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 ## SQL-side vocabulary
 
 - **SQL dialect** is the source database dialect selected with `--dialect`. Sashimi uses the same jOOQ parse dialect (`DEFAULT`) for `ORACLE` and `DEFAULT`. For `ORACLE`, it also records on each SQL Table that `DATE` includes a time.
-- **SQL Table**: a name, SQL Columns and constraints declared by `CREATE TABLE`. Later `ALTER TABLE … ADD` statements can add a Primary Key, Foreign Keys, Unique Keys and Check Constraints in file order. A table may carry a comment (`COMMENT ON TABLE`).
+- **SQL Table**: a name, SQL Columns and constraints declared by `CREATE TABLE`. Later `ALTER TABLE … ADD` statements can add a Primary Key, Foreign Keys, Unique Keys and Check Constraints in file order. A table may carry a comment (`COMMENT ON TABLE`). When several comments target the same table or column, the first one wins; a comment that matches nothing or repeats a target is reported as a warning.
 - **SQL Column**: one column of a SQL Table — a name, a SQL type (with optional length/precision/scale), a nullability, and an optional column-level comment (`COMMENT ON COLUMN`).
 - **Primary Key**: the set of SQL Column names that uniquely identify a row in a SQL Table.
 - **Foreign Key**: a set of local SQL Column names referencing a set of SQL Column names on a target SQL Table.
