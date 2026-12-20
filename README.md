@@ -41,9 +41,7 @@ The domain glossary (SQL Table, SQL Column, Logical Model, Invariant…) lives i
 # Build
 ./gradlew build
 
-# Usage (transcribe is the subcommand, -o is an OUTPUT FOLDER
-# that must already exist)
-mkdir -p output
+# transcribe creates the output folder and any missing parent folders.
 java -jar build/*-runner.jar transcribe \
   --input src/test/resources/fixtures/patient-record/input.sql \
   --output output
@@ -65,7 +63,7 @@ camelCase (e.g. `BEGINN` becomes `beginn`). The fixtures under
 | Argument        | Required | Default                           | Description                                |
 |------------------|-------------|-----------------------------------|---------------------------------------------|
 | `-i`, `--input`  | ✅           | —                                  | SQL DDL file to transcribe (`CREATE TABLE`) |
-| `-o`, `--output` | ❌           | the input file's folder           | **Folder** where the generated `.fsh` files are written (one per table) |
+| `-o`, `--output` | ❌           | the input file's folder           | **Folder** where the generated `.fsh` files are written (one per table). Created, with any missing parents, if it does not exist |
 | `--dialect`      | ❌           | `DEFAULT`                          | SQL dialect: `POSTGRES`, `MYSQL`, `ORACLE`, `DEFAULT` |
 | `--stub-missing-targets` | ❌ | — | Generate a minimal Logical Model for each foreign key target missing from the input. Existing files are never overwritten by a stub. |
 
