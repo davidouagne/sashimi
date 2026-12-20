@@ -15,6 +15,62 @@ import java.util.logging.LogRecord
 
 class SashimiMainTest {
     @Test
+    fun `transcribe reports an invalid output path without throwing`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql").apply { writeText(simpleDdl) }
+        val output = File(dir, "bad\u0000dir").path
+        val command = newCommand(input, output)
+
+        val errors = logMessages(Level.SEVERE, TranscribeCommand::class.java) { assertEquals(1, command.call()) }
+
+        assertTrue(output in errors.single(), errors.toString())
+    }
+
+    @Test
+    fun `transcribe reports one error when the output directory is a file`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql").apply { writeText(simpleDdl) }
+        val output = File(dir, "out").apply { writeText("keep") }
+        val command = newCommand(input, output.path)
+
+        val errors = logMessages(Level.SEVERE, TranscribeCommand::class.java) { assertEquals(1, command.call()) }
+
+        assertTrue(output.path in errors.single(), errors.toString())
+        assertTrue("a file with that name already exists" in errors.single(), errors.toString())
+        assertEquals("keep", output.readText())
+        assertEquals(listOf("out", "schema.sql"), dir.list().orEmpty().sorted())
+    }
+
+    @Test
+    fun `a file that cannot be written is reported and the other tables are still written`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql").apply { writeText("CREATE TABLE A (ID INT); CREATE TABLE B (ID INT);") }
+        val blocked = File(dir, "StructureDefinition-a.fsh").apply { mkdir() }
+
+        val command = newCommand(input)
+
+        val errors = logMessages(Level.SEVERE, TranscribeCommand::class.java) { assertEquals(1, command.call()) }
+
+        assertTrue(blocked.name in errors.single(), errors.toString())
+        assertTrue(File(dir, "StructureDefinition-b.fsh").isFile)
+    }
+
+    @Test
+    fun `transcribe creates missing output directories`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql").apply { writeText(simpleDdl) }
+        val output = File(dir, "missing/nested")
+        val command = picocli.CommandLine(newCommand(input))
+
+        assertEquals(0, command.execute("-i", input.path, "-o", output.path))
+        assertTrue(File(output, "StructureDefinition-patient-record.fsh").isFile)
+    }
+
+    @Test
     fun `missing targets are generated only on request`(
         @TempDir dir: File,
     ) {
