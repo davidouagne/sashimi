@@ -2,6 +2,8 @@ package fr.aphp.sashimi.parser
 
 import jakarta.enterprise.context.ApplicationScoped
 import org.jooq.Name
+import org.jooq.Parser
+import org.jooq.Queries
 import org.jooq.SQLDialect
 import org.jooq.TableField
 import org.jooq.impl.DSL
@@ -54,26 +56,22 @@ class SqlTableParser {
                 }
 
         val script = DdlScript(sql, dialect)
-        if (script.ignored.isNotEmpty()) {
-            log.warn("Ignored Oracle physical clauses: ${script.ignored.joinToString()}")
-        }
         val parser = DSL.using(dialect).parser()
+        val recovered = DdlScript.CreateKind.entries.associateWith { mutableSetOf<String?>() }
         var skipped = false
         val skippedTables = mutableSetOf<String>()
         val definitions = TableDefinitions(log::warn)
         val comments = mutableListOf<QOM.CommentOn>()
         for (statement in script.statements) {
+            val original = parser.tryParse(statement.sql)
             val parsed =
-                try {
-                    parser.parse(statement.sql)
-                } catch (e: ParserException) {
-                    logSkipped(sql, statement, e)
-                    null
-                } catch (e: NumberFormatException) {
-                    logSkipped(sql, statement, e)
-                    null
+                original.getOrNull() ?: statement.attributes?.let { attributes ->
+                    parser.tryParse(statement.sql.take(attributes.start)).getOrNull()?.also {
+                        recovered.getValue(checkNotNull(statement.createKind)).add(attributes.keyword)
+                    }
                 }
             if (parsed == null) {
+                logSkipped(sql, statement, checkNotNull(original.exceptionOrNull()))
                 skipped = true
                 statement.createTableName?.let { skippedTables.add(parser.parseName(it).unquotedName().toString()) }
                 continue
@@ -86,14 +84,38 @@ class SqlTableParser {
             }
         }
 
+        warnIgnored(script.ignored, recovered)
+
         val tables = definitions.tables.map { definitions.toSqlTable(it, comments, dateIncludesTime = isOracle) }
         return ParseResult(tables, skipped, skippedTables)
     }
 
+    private fun warnIgnored(
+        clauses: Set<String>,
+        recovered: Map<DdlScript.CreateKind, Set<String?>>,
+    ) {
+        val ignored = clauses.toMutableList()
+        for ((kind, keywords) in recovered) {
+            // A trailing literal is never printed: it may carry data.
+            val labels = keywords.map { it ?: "unknown" }.sorted()
+            if (labels.isNotEmpty()) ignored.add("${kind.name.lowercase()} attributes (${labels.joinToString()})")
+        }
+        if (ignored.isNotEmpty()) log.warn("Ignored Oracle physical clauses: ${ignored.joinToString()}")
+    }
+
+    private fun Parser.tryParse(sql: String): Result<Queries> =
+        try {
+            Result.success(parse(sql))
+        } catch (e: ParserException) {
+            Result.failure(e)
+        } catch (e: NumberFormatException) {
+            Result.failure(e)
+        }
+
     private fun logSkipped(
         sql: String,
         statement: DdlScript.Statement,
-        error: RuntimeException,
+        error: Throwable,
     ) {
         val offset =
             if (error is ParserException) {

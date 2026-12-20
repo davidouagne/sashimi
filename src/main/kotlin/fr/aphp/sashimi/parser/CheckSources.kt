@@ -27,7 +27,7 @@ internal fun List<MatchResult>.extractCheckConditions(sql: String): List<String>
     return conditions
 }
 
-private fun List<MatchResult>.closingParenthesis(opening: Int): Int? {
+internal fun List<MatchResult>.closingParenthesis(opening: Int): Int? {
     var depth = 1
     for (index in opening + 1..lastIndex) {
         when (this[index].value) {

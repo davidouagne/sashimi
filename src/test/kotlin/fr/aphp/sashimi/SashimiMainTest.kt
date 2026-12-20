@@ -3,15 +3,12 @@ package fr.aphp.sashimi
 import fr.aphp.sashimi.mapper.StructureDefinitionMapper
 import fr.aphp.sashimi.parser.SqlTableParser
 import fr.aphp.sashimi.writer.FshWriter
-import org.jboss.logmanager.Logger
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Files
-import java.util.logging.Handler
 import java.util.logging.Level
-import java.util.logging.LogRecord
 
 class SashimiMainTest {
     @Test
@@ -68,6 +65,34 @@ class SashimiMainTest {
 
         assertEquals(0, command.execute("-i", input.path, "-o", output.path))
         assertTrue(File(output, "StructureDefinition-patient-record.fsh").isFile)
+    }
+
+    @Test
+    fun `recovered table and index attributes share one warning and do not fail transcription`(
+        @TempDir dir: File,
+    ) {
+        val sql =
+            """
+            CREATE TABLE T (A INT, B BLOB) SEGMENT CREATION IMMEDIATE;
+            CREATE TABLE U (A INT) segment creation deferred;
+            CREATE TABLE V (A INT) PARTITION BY HASH (A) PARTITIONS 4;
+            CREATE TABLE W (B BLOB) LOB ("B") STORE AS SECUREFILE (STORAGE(INITIAL 1) TABLESPACE "X" NOCACHE LOGGING);
+            CREATE UNIQUE INDEX I ON T (A) PCTFREE 10 STORAGE(INITIAL 1) TABLESPACE "X";
+            CREATE INDEX J ON U (A) PCTFREE 5;
+            """.trimIndent()
+        val input = File(dir, "schema.sql").apply { writeText(sql) }
+        val errors =
+            logMessages(Level.SEVERE) {
+                val warnings = logMessages(Level.WARNING) { assertEquals(0, newCommand(input).call()) }
+                assertEquals(
+                    listOf(
+                        "Ignored Oracle physical clauses: TABLESPACE, " +
+                            "table attributes (LOB, PARTITION, SEGMENT), index attributes (PCTFREE)",
+                    ),
+                    warnings,
+                )
+            }
+        assertTrue(errors.isEmpty(), errors.toString())
     }
 
     @Test
@@ -276,35 +301,6 @@ class SashimiMainTest {
         assertEquals(listOf("Unknown dialect 'unknown', falling back to DEFAULT"), warnings)
     }
 
-    private fun logMessages(
-        level: Level,
-        source: Class<*> = SqlTableParser::class.java,
-        action: () -> Unit,
-    ): List<String> {
-        val messages = mutableListOf<String>()
-        val handler =
-            object : Handler() {
-                override fun publish(record: LogRecord) {
-                    if (record.level.intValue() == level.intValue()) messages.add(record.message)
-                }
-
-                override fun flush() = Unit
-
-                override fun close() = Unit
-            }
-        val logger = Logger.getLogger(source.name)
-        val previousLevel = logger.level
-        logger.addHandler(handler)
-        try {
-            logger.level = level
-            action()
-        } finally {
-            logger.level = previousLevel
-            logger.removeHandler(handler)
-        }
-        return messages
-    }
-
     @Test
     fun `one warning lists only distinct physical clauses across statements`() {
         val parser = SqlTableParser()
@@ -381,10 +377,11 @@ class SashimiMainTest {
 
     @Test
     fun `rejected indexes and column comments identify their table`() {
-        val sql = "CREATE INDEX IX ON T (id) !!!; COMMENT ON COLUMN S.T.id IS ;"
+        val sql = "CREATE INDEX IX ON T (id, ) PCTFREE 10; COMMENT ON COLUMN S.T.id IS ;"
         val errors = logMessages(Level.SEVERE) { SqlTableParser().parse(sql) }
         assertEquals(2, errors.size, errors.toString())
         assertTrue("for table T skipped" in errors.first(), errors.first())
+        assertTrue("PCTFREE 10" in errors.first(), errors.first())
         assertTrue("for table S.T skipped" in errors.last(), errors.last())
     }
 
@@ -407,16 +404,16 @@ class SashimiMainTest {
                 val table = SqlTableParser().parse(sql).single()
                 assertEquals(setOf("ID"), table.primaryKeyColumns)
             }
-        assertEquals(listOf("Ignored Oracle physical clauses: ENABLE"), warnings)
+        assertEquals(listOf("Ignored Oracle physical clauses: ENABLE, USING INDEX"), warnings)
     }
 
     @Test
-    fun `index options are not mistaken for names but quoted keywords are names`() {
+    fun `USING INDEX accepts attributes and quoted state names`() {
         val parser = SqlTableParser()
         val prefix = "CREATE TABLE T (id INT, PRIMARY KEY (id) USING INDEX"
         for (option in listOf("""TABLESPACE "DATA"""", "MAXTRANS 255")) {
-            val warnings = logMessages(Level.WARNING) { parser.parse("$prefix $option);") }
-            assertTrue(warnings.isEmpty(), warnings.toString())
+            val warnings = logMessages(Level.WARNING) { assertEquals(1, parser.parse("$prefix $option);").size) }
+            assertEquals(listOf("Ignored Oracle physical clauses: USING INDEX"), warnings)
         }
         val quoted = logMessages(Level.WARNING) { assertEquals(1, parser.parse("""$prefix "ENABLE");""").size) }
         assertEquals(listOf("Ignored Oracle physical clauses: USING INDEX"), quoted)

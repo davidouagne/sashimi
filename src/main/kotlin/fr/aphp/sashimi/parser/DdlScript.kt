@@ -10,16 +10,20 @@ internal class DdlScript(
     private val originalSql: String,
     dialect: SQLDialect,
 ) {
+    /** What a CREATE statement creates, for the two kinds whose trailing attributes can be recovered. */
+    enum class CreateKind { TABLE, INDEX }
+
     data class Statement(
         val sql: String,
         val offset: Int,
         val table: String?,
         val checkSources: List<String>,
         private val alterPrefixDelta: Int? = null,
-        private val isCreateTable: Boolean = false,
+        val createKind: CreateKind? = null,
+        val attributes: TrailingAttributes? = null,
     ) {
         val addsConstraints: Boolean get() = alterPrefixDelta != null
-        val createTableName: String? get() = if (isCreateTable) table else null
+        val createTableName: String? get() = if (createKind == CreateKind.TABLE) table else null
 
         fun sourceOffset(position: Int): Int = offset + (position - (alterPrefixDelta ?: 0)).coerceAtLeast(0)
     }
@@ -56,6 +60,8 @@ internal class DdlScript(
         val alterTable = word(0) == "ALTER" && word(1) == "TABLE"
         val createTableStart = tokens.createTableStart()
         val table = targetTable(createTableStart)
+        val createKind = tokens.createKind()
+        val attributes = createKind?.let { tokens.trailingAttributes(table?.end, source) }
 
         // jOOQ keeps no source positions, so CHECK conditions are read from the scanned tokens.
         fun addStatement(
@@ -64,7 +70,9 @@ internal class DdlScript(
             alterPrefixDelta: Int? = null,
         ) {
             val checks = scanned.extractCheckConditions(originalSql)
-            statements.add(Statement(text, start, table?.name, checks, alterPrefixDelta, createTableStart != null))
+            statements.add(
+                Statement(text, start, table?.name, checks, alterPrefixDelta, createKind, attributes),
+            )
         }
 
         if (alterTable && table != null) {
@@ -138,7 +146,7 @@ internal class DdlScript(
         }
     }
 
-    private fun word(index: Int): String? = tokens.getOrNull(index)?.value?.uppercase()
+    private fun word(index: Int): String? = tokens.word(index)
 
     private data class Clause(
         val label: String,
@@ -155,7 +163,7 @@ internal class DdlScript(
             depth == 0 && keyword in logging -> Clause(keyword, i + 1)
             depth == 0 && keyword == "TABLESPACE" && isName(i + 1) -> Clause(keyword, nameEnd(i + 1))
             word(1) in indexKinds -> null
-            keyword == "USING" && usingNamedIndex(i) -> Clause("USING INDEX", nameEnd(i + 2))
+            keyword == "USING" && word(i + 1) == "INDEX" -> Clause("USING INDEX", indexSpecEnd(i + 2))
             keyword in states && depth == 1 -> Clause(keyword, i + 1)
             else -> null
         }
@@ -166,9 +174,13 @@ internal class DdlScript(
         return previous in namePrefixes || (previous == "INDEX" && word(i - 2) != "USING")
     }
 
-    private fun usingNamedIndex(i: Int): Boolean {
-        val name = i + 2
-        return word(i + 1) == "INDEX" && word(name) !in indexOptions && isName(name)
+    private fun indexSpecEnd(start: Int): Int {
+        var index = start
+        while (index < tokens.size && word(index) !in indexBoundaries) {
+            if (word(index) == "(") index = tokens.closingParenthesis(index) ?: break
+            index++
+        }
+        return index
     }
 
     private fun isName(index: Int): Boolean = tokens.getOrNull(index)?.value?.matches(identifier) == true
@@ -188,9 +200,8 @@ internal class DdlScript(
         val createKinds = indexKinds + setOf("TABLE", "TEMPORARY", "GLOBAL")
         val namePrefixes = setOf("(", ",", ".", "CONSTRAINT", "DEFAULT", "TABLE", "ON", "REFERENCES")
         val states = setOf("ENABLE", "DISABLE", "VALIDATE", "NOVALIDATE", "RELY", "NORELY")
+        val indexBoundaries = states + constraintStarts + setOf(",", ")", "CONSTRAINT", "REFERENCES", "NOT", "NULL")
         val logging = setOf("LOGGING", "NOLOGGING")
-        val indexOptions =
-            states + logging + setOf("TABLESPACE", "PCTFREE", "STORAGE", "COMPUTE", "INITRANS", "MAXTRANS")
         val identifier = Regex("""[\p{L}_$#][\p{L}\d_$#]*|"(?:""|[^"])*+"|`[^`]*`""")
 
         // Oracle's alternative quoting allows apostrophes inside paired or custom delimiters.
@@ -210,6 +221,16 @@ internal class DdlScript(
         val mysqlToken = Regex("""(?<separator>;)|(?<comment>$COMMENTS|#[^\r\n]*)|$MYSQL_STRING|$tail""")
     }
 }
+
+private fun List<MatchResult>.word(index: Int): String? = getOrNull(index)?.value?.uppercase()
+
+private fun List<MatchResult>.createKind(): DdlScript.CreateKind? =
+    when {
+        createTableStart() != null -> DdlScript.CreateKind.TABLE
+        word(0) == "CREATE" && (word(1) == "INDEX" || word(1) == "UNIQUE" && word(2) == "INDEX") ->
+            DdlScript.CreateKind.INDEX
+        else -> null
+    }
 
 private val constraintStarts = setOf("PRIMARY", "UNIQUE", "FOREIGN", "CHECK")
 private val tableModifiers = setOf("GLOBAL", "LOCAL", "PRIVATE", "TEMPORARY", "TEMP", "UNLOGGED")
@@ -237,7 +258,6 @@ private fun List<MatchResult>.skipTableModifiers(
 
 /** Index of the table name in `CREATE [OR REPLACE] [modifiers] TABLE name`, or null for any other statement. */
 private fun List<MatchResult>.createTableStart(): Int? {
-    fun word(index: Int) = getOrNull(index)?.value?.uppercase()
     if (word(0) != "CREATE") return null
     var index = 1
     if (word(index) == "OR" && word(index + 1) == "REPLACE") index += 2
@@ -254,14 +274,22 @@ private fun StringBuilder.blankRange(range: IntRange) {
 private fun MutableList<MatchResult>.retainConstraints(source: StringBuilder) {
     val additions = constraintAdditions()
     // Keep source offsets stable when dropping ADD keywords, grouping parentheses or unrelated actions.
-    for ((left, right) in additions.zipWithNext()) {
-        val gapStart = left.last().range.last + 1
-        val comma = source.indexOf(",", gapStart)
-        source.blankRange(gapStart until comma)
-        source.blankRange(comma + 1 until right.first().range.first)
+    val separators = asSequence().filter { it.value == "," }.iterator()
+    val retained = mutableListOf<MatchResult>()
+    for (addition in additions) {
+        if (retained.isNotEmpty()) {
+            val gapStart = retained.last().range.last + 1
+            // Additions follow source order, so the shared iterator only ever moves forward.
+            val comma = separators.asSequence().first { it.range.first >= gapStart }
+            source.blankRange(gapStart until comma.range.first)
+            source.blankRange(comma.range.last + 1 until addition.first().range.first)
+            // USING INDEX must stop at this separator even after ADD has been removed.
+            retained.add(comma)
+        }
+        retained.addAll(addition)
     }
     clear()
-    additions.forEach { addAll(it) }
+    addAll(retained)
 }
 
 private fun List<MatchResult>.constraintAdditions(): List<List<MatchResult>> =
