@@ -514,11 +514,7 @@ private class StubTarget(
     ) {
         val sourceColumns = source.columns.associateBy { it.name }
         for ((local, target) in fk.localColumns.zip(fk.targetColumns)) {
-            val column = sourceColumns[local]
-            if (column == null) {
-                log.warn("Unknown column ${source.name}.$local: no stub element for $table.$target")
-                continue
-            }
+            val column = sourceColumns[local] ?: continue
             val camel = target.toCamelCase()
             val type = fhirType(column)
             val firstLocalType = columns.putIfAbsent(camel, Column(target, type))?.type

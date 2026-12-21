@@ -7,9 +7,9 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 - **SQL dialect** is the source database dialect selected with `--dialect`. Sashimi uses the same jOOQ parse dialect (`DEFAULT`) for `ORACLE` and `DEFAULT`. Each SQL Table records the dialect it was read in: for `ORACLE`, `DATE` includes a time and an empty string literal is NULL; for `MYSQL`, string comparisons depend on collation, so CHECK constraints comparing strings stay documentary.
 - **SQL Table**: a name, SQL Columns and constraints declared by `CREATE TABLE`. Later `ALTER TABLE … ADD` statements can add a Primary Key, Foreign Keys, Unique Keys and Check Constraints in file order. A table may carry a comment (`COMMENT ON TABLE`). When several comments target the same table or column, the first one wins; a comment that matches nothing or repeats a target is reported as a warning.
 - **SQL Column**: one column of a SQL Table — a name, a SQL type (with optional length/precision/scale), a nullability, and an optional column-level comment (`COMMENT ON COLUMN`).
-- **Primary Key**: the set of SQL Column names that uniquely identify a row in a SQL Table.
-- **Foreign Key**: a set of local SQL Column names referencing a set of SQL Column names on a target SQL Table.
-- **Unique Key**: a named set of SQL Column names constrained to unique values.
+- **Primary Key**: the set of SQL Column names that uniquely identify a row in a SQL Table. If any local column is undeclared, the parser skips the entire key and logs a warning.
+- **Foreign Key**: a set of local SQL Column names referencing a set of SQL Column names on a target SQL Table. If any local column is undeclared, the parser skips the entire key and logs a warning.
+- **Unique Key**: a named set of SQL Column names constrained to unique values. If any local column is undeclared, the parser skips the entire key and logs a warning.
 - **Check Constraint**: a named or anonymous boolean condition attached to a SQL Table. A Check Constraint of the form `column IS NOT NULL` also forces that column's cardinality (see Not-Null-Forcing Column below), on top of being rendered as an Invariant.
 - **Translatable Check Constraint**: a Check Constraint whose whole condition can be expressed in FHIRPath with SQL CHECK semantics under [ADR-0006](docs/adr/0006-translate-check-invariants.md).
 - **Not-Null-Forcing Column**: a SQL Column made non-nullable by a Check Constraint even though its own DDL nullability clause allows NULL. Distinct from the SQL Column's own nullability, which is a separate DDL fact.
