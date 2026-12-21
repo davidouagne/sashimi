@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.1.0](https://github.com/davidouagne/sashimi/compare/v1.0.5...v1.1.0) (2026-12-21)
+
+
+### Features
+
+* document CHECK invariants from their DDL source text ([705de4a](https://github.com/davidouagne/sashimi/commit/705de4a82d8c6c5a7e99016e90d747acdf2bcd09)), refs [#116](https://github.com/davidouagne/sashimi/issues/116)
+* **mapper:** translate supported SQL checks to FHIRPath ([6130430](https://github.com/davidouagne/sashimi/commit/6130430c687430755be2cc62d53c1fd4182a02bd)), refs [#147](https://github.com/davidouagne/sashimi/issues/147)
+* **parser:** warn about unmatched and duplicate SQL comments ([8b3ee19](https://github.com/davidouagne/sashimi/commit/8b3ee19b8469332af2decadbf11b3cbe9a54b050)), refs [#145](https://github.com/davidouagne/sashimi/issues/145)
+* **transcribe:** generate stubs for missing FK targets ([#117](https://github.com/davidouagne/sashimi/issues/117)) ([c2e8575](https://github.com/davidouagne/sashimi/commit/c2e8575a2c97b2ca096c37c33573048959f9f052))
+
+
+### Bug Fixes
+
+* apply constraints added by ALTER TABLE in file order ([1e7d010](https://github.com/davidouagne/sashimi/commit/1e7d0108d5a9a66e2defc603afee5ff032ba16e1)), refs [#114](https://github.com/davidouagne/sashimi/issues/114)
+* **cli:** create missing transcribe output directories ([9c1f6ea](https://github.com/davidouagne/sashimi/commit/9c1f6ead40a08c4d81fa671847eaa942ceb8dede)), refs [#139](https://github.com/davidouagne/sashimi/issues/139)
+* distinguish inline index names from Oracle index options ([3527329](https://github.com/davidouagne/sashimi/commit/35273296314a050dac8ba49e37c14be56c56ae42)), refs [#113](https://github.com/davidouagne/sashimi/issues/113)
+* handle MySQL escapes and Oracle script boundaries ([a037083](https://github.com/davidouagne/sashimi/commit/a03708307e4d193b7be6ebdaa8939030baf3ddd8)), refs [#113](https://github.com/davidouagne/sashimi/issues/113)
+* ignore Oracle physical clauses and isolate DDL parse failures ([f567e99](https://github.com/davidouagne/sashimi/commit/f567e996d269bb60565b1734648d24f8977a057a)), refs [#113](https://github.com/davidouagne/sashimi/issues/113)
+* **mapper:** define every generated logical model element ([#118](https://github.com/davidouagne/sashimi/issues/118)) ([a8464fb](https://github.com/davidouagne/sashimi/commit/a8464fb138f6fd17b217c39d4e112fb31a9eb119))
+* match column comments by resolved SQL names ([845e363](https://github.com/davidouagne/sashimi/commit/845e3636d719fba84189243ec9eca270db75cd51)), refs [#115](https://github.com/davidouagne/sashimi/issues/115)
+* **parser:** name skipped key kind in warnings ([b96c227](https://github.com/davidouagne/sashimi/commit/b96c2276b0133056e54583d5b04b31993df223df)), refs [#151](https://github.com/davidouagne/sashimi/issues/151)
+* **parser:** recover Oracle table and index storage attributes ([482795d](https://github.com/davidouagne/sashimi/commit/482795deab01e0abafedf860f427fdb1abd952e8)), refs [#142](https://github.com/davidouagne/sashimi/issues/142)
+* **parser:** report each table name resolution once ([8768d04](https://github.com/davidouagne/sashimi/commit/8768d043d52113cc94e7d72cf3f25e4ef1a5816c)), refs [#152](https://github.com/davidouagne/sashimi/issues/152)
+* **parser:** resolve table names across schema qualification ([fd42734](https://github.com/davidouagne/sashimi/commit/fd427343701f58fa4d0bc2f16249d1cdbc304ab1)), refs [#152](https://github.com/davidouagne/sashimi/issues/152)
+* **parser:** skip keys with undeclared local columns ([4f94c43](https://github.com/davidouagne/sashimi/commit/4f94c437dfffa9c2e66cb4e6d4222dbe22225e2c)), refs [#151](https://github.com/davidouagne/sashimi/issues/151)
+* preserve Oracle literals and identify rejected index targets ([d9f4623](https://github.com/davidouagne/sashimi/commit/d9f4623919d38ea8ef1b58f46609586e70e15e26)), refs [#113](https://github.com/davidouagne/sashimi/issues/113)
+* preserve time for Oracle DATE columns ([603b5da](https://github.com/davidouagne/sashimi/commit/603b5daff32d803a74228d7a7d40042bf741f357)), refs [#112](https://github.com/davidouagne/sashimi/issues/112)
+* **writer:** preserve multiline FSH text with escaped line breaks ([f7009d0](https://github.com/davidouagne/sashimi/commit/f7009d0a8bf9644374660917897052c1c4588b16)), refs [#154](https://github.com/davidouagne/sashimi/issues/154)
+
+
+### Dependencies
+
+* Bump io.quarkus from 4.0.2 to 4.0.2.1 ([660e57d](https://github.com/davidouagne/sashimi/commit/660e57de44aedc3a7e4336503a0de38f87d2b08a))
+* Bump io.quarkus.platform:quarkus-bom from 4.0.2 to 4.0.2.1 ([7ecc342](https://github.com/davidouagne/sashimi/commit/7ecc3424b2541b613c23e9d0a2af1096c1143609))
+* Bump org.fhir:ucum ([c824c60](https://github.com/davidouagne/sashimi/commit/c824c60f2ef039fc218ec0086af753182936e392))
+
 ## [1.0.5](https://github.com/davidouagne/sashimi/compare/v1.0.4...v1.0.5) (2026-12-14)
 
 
