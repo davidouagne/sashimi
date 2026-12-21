@@ -34,6 +34,7 @@ data class SqlForeignKey(
     val localColumns: List<String>,
     val targetTable: String,
     val targetColumns: List<String>,
+    val ambiguousTarget: Boolean = false,
 )
 
 data class SqlUniqueKey(

@@ -150,7 +150,7 @@ class SqlTableParserTest {
             Triple("OS_KERN.T (ENDE DATE)", "OS_KERN.T.ENDE", true),
             Triple("os_kern.t (ende DATE)", "OS_KERN.T.ENDE", true),
             Triple("\"os_kern\".\"t\" (\"ENDE\" DATE)", "OS_KERN.T.ENDE", false),
-            Triple("OS_KERN.T (ENDE DATE)", "T.ENDE", false),
+            Triple("OS_KERN.T (ENDE DATE)", "T.ENDE", true),
         ).map { (declaration, column, matches) ->
             dynamicTest("$declaration with comments on $column") {
                 val sql =

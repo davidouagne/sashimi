@@ -41,7 +41,7 @@ class SqlCommentsTest {
             COMMENT ON COLUMN os_kern."T".Endee IS 'typo';
             COMMENT ON TABLE OS_KERN.OTHER IS 'missing';
             COMMENT ON TABLE OS_KERN.OTHER IS 'missing again';
-            COMMENT ON COLUMN T.ENDE IS 'unqualified';
+            COMMENT ON COLUMN MISSING.ENDE IS 'unqualified';
             CREATE TABLE OS_KERN.T (ENDE DATE);
             """.trimIndent()
         val warnings = logMessages(Level.WARNING) { assertEquals(1, sqlParser.parse(sql).size) }
@@ -50,7 +50,7 @@ class SqlCommentsTest {
                 """COMMENT ON COLUMN os_kern."T".Endee matches no column: ignored""",
                 "COMMENT ON TABLE OS_KERN.OTHER matches no table: ignored",
                 "COMMENT ON TABLE OS_KERN.OTHER matches no table: ignored",
-                "COMMENT ON COLUMN T.ENDE matches no table: ignored",
+                "COMMENT ON COLUMN MISSING.ENDE matches no table: ignored",
             ),
             warnings,
         )

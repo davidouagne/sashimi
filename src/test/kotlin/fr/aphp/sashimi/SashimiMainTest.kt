@@ -196,6 +196,27 @@ class SashimiMainTest {
     }
 
     @Test
+    fun `an ambiguous reference keeps its spelling without a stub`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        input.writeText(
+            """
+            CREATE TABLE S1.T (ID INT);
+            CREATE TABLE S2.T (ID INT);
+            CREATE TABLE C (A INT REFERENCES T (ID));
+            """.trimIndent(),
+        )
+        val warnings =
+            logMessages(Level.WARNING) {
+                assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
+            }
+        assertEquals(listOf("Table name T is ambiguous: S1.T, S2.T"), warnings)
+        assertTrue("Reference(T)" in File(dir, "StructureDefinition-c.fsh").readText())
+        assertFalse(File(dir, "StructureDefinition-t.fsh").exists())
+    }
+
+    @Test
     fun `an unknown local column is reported instead of silently dropped from the stub`(
         @TempDir dir: File,
     ) {
