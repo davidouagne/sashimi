@@ -30,25 +30,27 @@ internal class TableDefinitions(
             checks.forEachIndexed { index, check -> sources[check] = statement.checkSources[index] }
         }
         val name = definition.`$table`().qualifiedName
+        val target = name.unquotedName().toString()
         if (!statement.addsConstraints) {
             latestIndex[name] = declarations.size
-            val elements = definition.`$tableElements`()
             val columns = definition.columnNames()
-            val target = name.unquotedName().toString()
-            val valid = elements.filterNot { it is Constraint && it.hasUnknownColumns(target, columns) }
+            val valid =
+                definition.`$tableElements`().filterNot {
+                    it is Constraint && rejectsUnknownColumns(target, columns, it)
+                }
             declarations.add(definition.`$tableElements`(valid))
         } else {
-            append(name, definition.`$tableElements`().filterIsInstance<Constraint>())
+            append(name, target, definition.`$tableElements`().filterIsInstance<Constraint>())
         }
     }
 
     private fun append(
         name: Name,
+        target: String,
         constraints: List<Constraint>,
     ) {
         if (constraints.isEmpty()) return
         val index = latestIndex[name]
-        val target = name.unquotedName().toString()
         if (index == null) {
             val labels = constraints.joinToString { it.label() }
             warn("ALTER TABLE '$target' skipped: no preceding CREATE TABLE for $labels")
@@ -58,7 +60,7 @@ internal class TableDefinitions(
         val elements = table.`$tableElements`().toMutableList()
         val columns = table.columnNames()
         for (constraint in constraints) {
-            if (constraint.hasUnknownColumns(target, columns)) continue
+            if (rejectsUnknownColumns(target, columns, constraint)) continue
             if (constraint is QOM.PrimaryKey && elements.any { it is QOM.PrimaryKey }) {
                 warn("Table '$target' already has a primary key, skipping ${constraint.label()}")
             } else {
@@ -71,10 +73,20 @@ internal class TableDefinitions(
     private fun QOM.CreateTable.columnNames(): Set<String> =
         `$tableElements`().filterIsInstance<TableField<*, *>>().mapTo(mutableSetOf()) { it.name }
 
-    private fun Constraint.hasUnknownColumns(
+    /** Warns and returns true when [constraint] names a local column that [columns] does not declare. */
+    private fun rejectsUnknownColumns(
         table: String,
         columns: Set<String>,
+        constraint: Constraint,
     ): Boolean {
+        val unknown = constraint.localColumns() - columns
+        if (unknown.isEmpty()) return false
+        val noun = if (unknown.size == 1) "column" else "columns"
+        warn("Table '$table': ${constraint.description()} skipped: unknown $noun ${unknown.joinToString()}")
+        return true
+    }
+
+    private fun Constraint.localColumns(): Set<String> {
         val fields =
             when (this) {
                 is QOM.PrimaryKey -> `$fields`()
@@ -82,21 +94,23 @@ internal class TableDefinitions(
                 is QOM.ForeignKey -> `$fields`()
                 else -> emptyList()
             }
-        val unknown = fields.map { it.name }.toSet() - columns
-        if (unknown.isEmpty()) return false
-        val noun = if (unknown.size == 1) "column" else "columns"
-        warn("Table '$table': ${label()} skipped: unknown $noun ${unknown.joinToString()}")
-        return true
+        return fields.mapTo(linkedSetOf()) { it.name }
     }
 
-    private fun Name.label(fallback: String): String = last().orEmpty().ifBlank { fallback }
-
-    private fun Constraint.label(): String =
+    private fun Constraint.kind(): String =
         when (this) {
-            is QOM.PrimaryKey -> `$name`().label("PRIMARY KEY")
-            is QOM.ForeignKey -> `$name`().label("FOREIGN KEY")
-            is QOM.UniqueKey -> `$name`().label("UNIQUE")
-            is QOM.Check -> `$name`().label("CHECK")
+            is QOM.PrimaryKey -> "PRIMARY KEY"
+            is QOM.ForeignKey -> "FOREIGN KEY"
+            is QOM.UniqueKey -> "UNIQUE"
+            is QOM.Check -> "CHECK"
             else -> "constraint"
         }
+
+    private fun Constraint.declaredName(): String = `$name`().last().orEmpty()
+
+    /** The constraint's name, or its kind when it is anonymous. */
+    private fun Constraint.label(): String = declaredName().ifBlank { kind() }
+
+    /** The constraint's kind, followed by its name when it has one. */
+    private fun Constraint.description(): String = declaredName().let { if (it.isBlank()) kind() else "${kind()} $it" }
 }

@@ -124,6 +124,91 @@ class SqlScriptDiagnosticsTest {
     }
 
     @Test
+    fun `keys naming undeclared columns are skipped with one warning each`() {
+        val sql =
+            """
+            CREATE TABLE T (A INT, FOREIGN KEY (X) REFERENCES M (ID));
+            CREATE TABLE U (A INT);
+            ALTER TABLE U ADD CONSTRAINT FK_U FOREIGN KEY (NOPE) REFERENCES M (ID);
+            CREATE TABLE V (A INT, FOREIGN KEY (A, Z) REFERENCES M (ID, ID2));
+            CREATE TABLE W (A INT, PRIMARY KEY (Q), UNIQUE (R));
+            """.trimIndent()
+        val warnings =
+            logMessages(Level.WARNING) {
+                val tables = parser.parse(sql)
+                assertEquals(listOf("T", "U", "V", "W"), tables.map { it.name })
+                assertTrue(tables.all { it.foreignKeys.isEmpty() && it.uniqueKeys.isEmpty() })
+                assertTrue(tables.all { it.primaryKeyColumns.isEmpty() })
+            }
+        assertEquals(
+            listOf(
+                "Table 'T': FOREIGN KEY skipped: unknown column X",
+                "Table 'U': FOREIGN KEY FK_U skipped: unknown column NOPE",
+                "Table 'V': FOREIGN KEY skipped: unknown column Z",
+                "Table 'W': PRIMARY KEY skipped: unknown column Q",
+                "Table 'W': UNIQUE skipped: unknown column R",
+            ),
+            warnings,
+        )
+    }
+
+    @Test
+    fun `invalid keys are skipped in order without blocking later valid keys`() {
+        val sql =
+            """
+            CREATE TABLE U (A INT, "Code" INT, PRIMARY KEY (Q), UNIQUE (A, "code"));
+            ALTER TABLE U ADD CONSTRAINT FK_U FOREIGN KEY (NOPE) REFERENCES M (ID);
+            ALTER TABLE U ADD PRIMARY KEY (a);
+            ALTER TABLE U ADD UNIQUE ("Code");
+            ALTER TABLE U ADD CONSTRAINT PK_LATE PRIMARY KEY (MISSING);
+            """.trimIndent()
+        val warnings =
+            logMessages(Level.WARNING) {
+                val table = parser.parse(sql).single()
+                assertEquals(setOf("A"), table.primaryKeyColumns)
+                assertEquals(listOf("Code"), table.uniqueKeys.single().columns)
+                assertTrue(table.foreignKeys.isEmpty())
+            }
+        assertEquals(
+            listOf(
+                "Table 'U': PRIMARY KEY skipped: unknown column Q",
+                "Table 'U': UNIQUE skipped: unknown column code",
+                "Table 'U': FOREIGN KEY FK_U skipped: unknown column NOPE",
+                "Table 'U': PRIMARY KEY PK_LATE skipped: unknown column MISSING",
+            ),
+            warnings,
+        )
+    }
+
+    @Test
+    fun `composite foreign key with undeclared columns is skipped entirely`() {
+        val sql = "CREATE TABLE T (A INT, FOREIGN KEY (A, X, Z) REFERENCES M (I, J, K));"
+        val warnings =
+            logMessages(Level.WARNING) {
+                val table = parser.parse(sql).single()
+                assertTrue(table.foreignKeys.isEmpty())
+            }
+        assertEquals(listOf("Table 'T': FOREIGN KEY skipped: unknown columns X, Z"), warnings)
+    }
+
+    @Test
+    fun `a key on a column added by ALTER is skipped because the column is not kept`() {
+        val sql =
+            """
+            CREATE TABLE T (A INT);
+            ALTER TABLE T ADD EXTRA INT;
+            ALTER TABLE T ADD UNIQUE (EXTRA);
+            """.trimIndent()
+        val warnings =
+            logMessages(Level.WARNING) {
+                val table = parser.parse(sql).single()
+                assertEquals(listOf("A"), table.columns.map { it.name })
+                assertTrue(table.uniqueKeys.isEmpty())
+            }
+        assertEquals(listOf("Table 'T': UNIQUE skipped: unknown column EXTRA"), warnings)
+    }
+
+    @Test
     fun `conditional ALTER warns once for the actual missing table`() {
         val sql = "ALTER TABLE IF EXISTS t ADD UNIQUE (x), ADD UNIQUE (y);"
         val warnings =
