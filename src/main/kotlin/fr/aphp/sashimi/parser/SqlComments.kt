@@ -39,20 +39,32 @@ internal class SqlComments {
         entries.add(Entry(target, spelling ?: target.name.toString(), query.`$comment`().comment))
     }
 
+    /** Points each comment at the declared table its name resolves to, and drops comments on ambiguous names. */
     fun resolveTables(definitions: TableDefinitions) {
         val iterator = entries.listIterator()
         while (iterator.hasNext()) {
-            val entry = iterator.next()
-            val target = entry.target
-            val table = target.table ?: continue
-            val resolved = definitions.resolve(table)
-            if (resolved == null) {
-                // Ambiguity was already reported. Do not also report an orphan comment.
-                iterator.remove()
-            } else if (resolved != table) {
+            val resolved = iterator.next().resolvedBy(definitions)
+            if (resolved == null) iterator.remove() else iterator.set(resolved)
+        }
+    }
+
+    /** Null when the table name is ambiguous: that was already reported, so no orphan comment is reported too. */
+    private fun Entry.resolvedBy(definitions: TableDefinitions): Entry? {
+        val table = target.table ?: return this
+        return when (val resolution = definitions.resolve(table)) {
+            is TableResolution.Ambiguous -> {
+                null
+            }
+
+            is TableResolution.Missing -> {
+                this
+            }
+
+            is TableResolution.Declared -> {
+                val declared = resolution.name
                 val name =
-                    if (target.kind == CommentKind.TABLE) resolved else resolved.append(target.name.unqualifiedName())
-                iterator.set(entry.copy(target = Target(name, target.kind)))
+                    if (target.kind == CommentKind.TABLE) declared else declared.append(target.name.unqualifiedName())
+                copy(target = Target(name, target.kind))
             }
         }
     }

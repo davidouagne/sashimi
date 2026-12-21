@@ -196,6 +196,21 @@ class SashimiMainTest {
     }
 
     @Test
+    fun `a reference resolved across schemas targets the declared table without a stub`(
+        @TempDir dir: File,
+    ) {
+        val input = File(dir, "schema.sql")
+        input.writeText("CREATE TABLE S.T (ID INT); CREATE TABLE C (A INT REFERENCES T (ID));")
+        val warnings =
+            logMessages(Level.WARNING) {
+                assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
+            }
+        assertEquals(emptyList<String>(), warnings)
+        assertTrue("Reference(ST)" in File(dir, "StructureDefinition-c.fsh").readText())
+        assertFalse(File(dir, "StructureDefinition-t.fsh").exists())
+    }
+
+    @Test
     fun `an ambiguous reference keeps its spelling without a stub`(
         @TempDir dir: File,
     ) {
@@ -211,7 +226,7 @@ class SashimiMainTest {
             logMessages(Level.WARNING) {
                 assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
             }
-        assertEquals(listOf("Table name T is ambiguous: S1.T, S2.T"), warnings)
+        assertEquals(listOf("Table name 'T' is ambiguous: S1.T, S2.T"), warnings)
         assertTrue("Reference(T)" in File(dir, "StructureDefinition-c.fsh").readText())
         assertFalse(File(dir, "StructureDefinition-t.fsh").exists())
     }
