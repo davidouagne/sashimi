@@ -200,12 +200,14 @@ class SashimiMainTest {
         @TempDir dir: File,
     ) {
         val input = File(dir, "schema.sql")
-        input.writeText("CREATE TABLE T (ID INT, FOREIGN KEY (NOPE) REFERENCES M (ID));")
+        input.writeText("CREATE TABLE T (A INT, FOREIGN KEY (A, Z) REFERENCES M (ID, ID2));")
         val warnings =
-            logMessages(Level.WARNING, StructureDefinitionMapper::class.java) {
-                newCommand(input).apply { stubMissingTargets = true }.call()
+            logMessages(Level.WARNING) {
+                assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
             }
-        assertTrue(warnings.any { "T.NOPE" in it && "M.ID" in it }, warnings.toString())
+        assertEquals(listOf("Table 'T': FOREIGN KEY skipped: unknown column Z"), warnings)
+        assertFalse(File(dir, "StructureDefinition-m.fsh").exists())
+        assertFalse(".fk" in File(dir, "StructureDefinition-t.fsh").readText())
     }
 
     @Test
