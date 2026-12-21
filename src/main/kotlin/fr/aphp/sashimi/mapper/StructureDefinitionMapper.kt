@@ -159,7 +159,7 @@ class StructureDefinitionMapper {
         for (table in tables) {
             for (fk in table.foreignKeys) {
                 val name = fk.targetTable.toPascalCase()
-                if (name in inputTableNames) continue
+                if (fk.ambiguousTarget || name in inputTableNames) continue
                 targets.getOrPut(name) { StubTarget(fk.targetTable) }.addColumns(table, fk) {
                     sqlTypeToFhirType(it.sqlType, table.dateIncludesTime)
                 }

@@ -39,6 +39,24 @@ internal class SqlComments {
         entries.add(Entry(target, spelling ?: target.name.toString(), query.`$comment`().comment))
     }
 
+    fun resolveTables(definitions: TableDefinitions) {
+        val iterator = entries.listIterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            val target = entry.target
+            val table = target.table ?: continue
+            val resolved = definitions.resolve(table)
+            if (resolved == null) {
+                // Ambiguity was already reported. Do not also report an orphan comment.
+                iterator.remove()
+            } else if (resolved != table) {
+                val name =
+                    if (target.kind == CommentKind.TABLE) resolved else resolved.append(target.name.unqualifiedName())
+                iterator.set(entry.copy(target = Target(name, target.kind)))
+            }
+        }
+    }
+
     /** Marks the first comment on table [name] as used and returns its text, unless blank. */
     fun attachToTable(name: Name): String? {
         tables.add(name)

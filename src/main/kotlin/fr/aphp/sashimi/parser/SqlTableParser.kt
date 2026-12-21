@@ -60,7 +60,7 @@ class SqlTableParser {
         val recovered = DdlScript.CreateKind.entries.associateWith { mutableSetOf<String?>() }
         var skipped = false
         val skippedTables = mutableSetOf<Name>()
-        val definitions = TableDefinitions(log::warn)
+        val definitions = TableDefinitions(log::warn, log::debug)
         val comments = SqlComments()
         for (statement in script.statements) {
             val original = parser.tryParse(statement.sql)
@@ -86,6 +86,7 @@ class SqlTableParser {
 
         warnIgnored(script.ignored, recovered)
 
+        comments.resolveTables(definitions)
         val sourceDialect = dialect.sourceDialect(isOracle)
         val tables = definitions.tables.map { definitions.toSqlTable(it, comments, sourceDialect) }
         comments.warnUnused(skippedTables, log::warn)
@@ -170,7 +171,7 @@ class SqlTableParser {
                 .flatMap { pk -> pk.`$fields`().map { it.name } }
                 .toSet()
 
-        val foreignKeys = elements.filterIsInstance<QOM.ForeignKey>().map(::toSqlForeignKey)
+        val foreignKeys = elements.filterIsInstance<QOM.ForeignKey>().map { toSqlForeignKey(it) }
 
         val uniqueKeys: List<SqlUniqueKey> =
             elements
@@ -218,15 +219,14 @@ class SqlTableParser {
             condition = check.`$condition`().toCheckCondition(),
         )
 
-    private fun toSqlForeignKey(fk: QOM.ForeignKey): SqlForeignKey =
-        SqlForeignKey(
+    private fun TableDefinitions.toSqlForeignKey(fk: QOM.ForeignKey): SqlForeignKey {
+        val name = fk.`$referencesTable`().qualifiedName
+        val resolved = resolve(name)
+        return SqlForeignKey(
             localColumns = fk.`$fields`().map { it.name },
-            targetTable =
-                fk
-                    .`$referencesTable`()
-                    .qualifiedName
-                    .unquotedName()
-                    .toString(),
+            targetTable = (resolved ?: name).unquotedName().toString(),
+            ambiguousTarget = resolved == null,
             targetColumns = fk.`$referencesFields`().map { it.unqualifiedName.unquotedName().toString() },
         )
+    }
 }

@@ -76,8 +76,13 @@ actions. PostgreSQL exports can use `ALTER TABLE [IF EXISTS] [ONLY] name [*]`.
 MySQL's `ADD CONSTRAINT` may omit the constraint name. A constraint name can
 also be a keyword such as `primary`, except `check`, which jOOQ rejects.
 `ALTER TABLE IF NOT EXISTS` is not valid SQL and is ignored.
-The table must already have a `CREATE TABLE` in the same file with the
-same schema qualification, including when the ALTER uses `IF EXISTS`.
+ALTER requires a preceding `CREATE TABLE` in the same file, even with
+`IF EXISTS`. Foreign keys and comments can also refer to later declarations.
+All three use the exact table name first. If one side omits the schema,
+a unique match on the table name alone also works (`T` and `S.T`).
+Different explicit schemas never match. Ambiguous names trigger a warning
+listing the candidates. Sashimi skips ambiguous ALTERs and comments and
+keeps ambiguous references as written without generating a stub.
 Foreign keys can reference tables outside the file. A missing or premature
 target or a second primary key triggers a warning without changing the exit
 code. Other ALTER actions are ignored without a diagnostic and do not
