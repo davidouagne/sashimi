@@ -220,12 +220,11 @@ class SqlTableParser {
         )
 
     private fun TableDefinitions.toSqlForeignKey(fk: QOM.ForeignKey): SqlForeignKey {
-        val name = fk.`$referencesTable`().qualifiedName
-        val resolved = resolve(name)
+        val resolution = resolve(fk.`$referencesTable`().qualifiedName)
         return SqlForeignKey(
             localColumns = fk.`$fields`().map { it.name },
-            targetTable = (resolved ?: name).unquotedName().toString(),
-            ambiguousTarget = resolved == null,
+            targetTable = resolution.name.unquotedName().toString(),
+            ambiguousTarget = resolution is TableResolution.Ambiguous,
             targetColumns = fk.`$referencesFields`().map { it.unqualifiedName.unquotedName().toString() },
         )
     }

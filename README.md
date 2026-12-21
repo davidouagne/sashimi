@@ -80,9 +80,12 @@ ALTER requires a preceding `CREATE TABLE` in the same file, even with
 `IF EXISTS`. Foreign keys and comments can also refer to later declarations.
 All three use the exact table name first. If one side omits the schema,
 a unique match on the table name alone also works (`T` and `S.T`).
-Different explicit schemas never match. Ambiguous names trigger a warning
-listing the candidates. Sashimi skips ambiguous ALTERs and comments and
-keeps ambiguous references as written without generating a stub.
+Different explicit schemas never match. An ALTER only sees the tables
+declared before it: after `CREATE TABLE S.T`, `ALTER TABLE T` targets `S.T`
+even if a later `CREATE TABLE T` is the exact match for foreign keys and
+comments. Ambiguous names trigger one warning listing the candidates.
+Sashimi skips ambiguous ALTERs and comments and keeps ambiguous references
+as written without generating a stub.
 Foreign keys can reference tables outside the file. A missing or premature
 target or a second primary key triggers a warning without changing the exit
 code. Other ALTER actions are ignored without a diagnostic and do not
