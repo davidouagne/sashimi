@@ -65,8 +65,8 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 | `VARCHAR`, `CHAR`, `CLOB`, `TEXT` and their variants | `string` |
 | `BOOLEAN` | `boolean` |
 | `INTEGER`, `SMALLINT`, `TINYINT` | `integer` |
-| `BIGINT` | `integer64`, which FHIR has only from R5 on |
 | `NUMBER`, `NUMERIC`, `DECIMAL`, `FLOAT`, `REAL`, `DOUBLE` | `decimal`, even with a scale of 0 |
+| `BIGINT` | `decimal`, because an `integer` holds only 32 bits in FHIR R4 |
 | `DATE` | `dateTime` for Oracle, `date` for all other dialects |
 | `TIMESTAMP` | `dateTime` |
 | `UUID`, and `RAW` outside Oracle | `uuid` |

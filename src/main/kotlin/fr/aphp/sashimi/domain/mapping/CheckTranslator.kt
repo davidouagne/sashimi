@@ -121,7 +121,7 @@ internal class CheckTranslator(
 
     private fun ColumnContext.family(): TypeFamily =
         when (fhirType) {
-            "integer", "integer64", "decimal" -> TypeFamily.NUMERIC
+            "integer", "decimal" -> TypeFamily.NUMERIC
             else -> TypeFamily(fhirType)
         }
 

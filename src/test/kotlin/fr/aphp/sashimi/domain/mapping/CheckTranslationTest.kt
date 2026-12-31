@@ -101,6 +101,16 @@ class CheckTranslationTest {
         assertEquals(false, evaluate(check.expression, Row("n" to Row("value" to IntegerType(1)))))
     }
 
+    @Test
+    fun `a BIGINT column compares with literals and other numeric columns`() {
+        val check = constraint("N BIGINT, M INTEGER, CHECK (N > 0 AND N >= M)")
+        assertEquals(ElementDefinition.ConstraintSeverity.ERROR, check.severity)
+        val maxBigint = Row("value" to DecimalType("9223372036854775807"))
+        val valid = Row("n" to maxBigint, "m" to Row("value" to IntegerType(1)))
+        assertEquals(true, evaluate(check.expression, valid))
+        assertEquals(false, evaluate(check.expression, Row("n" to Row("value" to DecimalType("-1")))))
+    }
+
     @TestFactory
     fun comparisons() =
         listOf(

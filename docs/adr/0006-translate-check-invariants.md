@@ -37,7 +37,7 @@ and the reference does not define one. Exclude them and unknown columns.
 | `NOT`, including `NOT IN` and `NOT BETWEEN` | `(X).not()` |
 | `AND`, `OR` | Parenthesised operands joined by `and` or `or` |
 
-Compare columns of the same FHIR type, treating integer, integer64 and decimal
+Compare columns of the same FHIR type, treating integer and decimal
 as one numeric family. A date and a dateTime are incompatible. Oracle DATE
 uses the model's dateTime mapping. Allow numeric literals with numeric columns
 and strings with string columns. Oracle treats an empty string as NULL, so
