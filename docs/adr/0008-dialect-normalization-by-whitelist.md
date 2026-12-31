@@ -1,12 +1,12 @@
 ---
-status: proposed (target 2.0.0)
+status: accepted (since 2.0.0)
 ---
 
 # Normalize DDL by whitelist before parsing with jOOQ DEFAULT
 
 Sashimi transcribes only Data Knowledge (see `CONTEXT.md`). jOOQ's free edition has no Oracle parser, so an Oracle DDL is parsed with `SQLDialect.DEFAULT`. Until 1.x, Sashimi erased a fixed list of Oracle Physical Details before parsing. Any clause missing from that list, such as `STORAGE`, `PARTITION BY` or `LOB … STORE AS`, made jOOQ reject the whole statement. That lost the table's Data Knowledge.
 
-For 2.0.0, a Dialect Normalization step rewrites the DDL into standard SQL by keeping only what carries Data Knowledge. All other content is discarded:
+Since 2.0.0, a Dialect Normalization step rewrites the DDL into standard SQL by keeping only what carries Data Knowledge. All other content is discarded:
 
 - **Statements.** Only `CREATE TABLE`, `ALTER TABLE … ADD` constraint, `COMMENT ON` and `CREATE UNIQUE INDEX` are kept, in every dialect. `COMMENT ON` is read for tables, columns and constraints; a comment on a schema or an index is a Knowledge Loss. A unique index is rewritten as the `UNIQUE` constraint it amounts to, so its names resolve like those of any constraint; on an expression or with a `WHERE` condition, it is documented by an Invariant instead.
 - **Table definitions.** Everything after the column list of a `CREATE TABLE` is dropped. Each column or constraint keeps only its name, type, `NOT NULL`, `CONSTRAINT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES` and `CHECK`. A fact that a dropped clause implies is written in its place: `NOT NULL` for an identity or `DEFAULT ON NULL`, and a text type for a virtual column declared without one.
