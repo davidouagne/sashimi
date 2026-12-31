@@ -5,35 +5,32 @@ import org.jooq.SQLDialect
 /**
  * Splits scripts outside quoted values and comments, keeps the statements that carry Data Knowledge
  * (ADR-0008) and identifies targets for diagnostics.
- * Blank physical clauses in place so jOOQ offsets still refer to the original input.
+ * Blanks what it drops in place, so jOOQ offsets still refer to the original input.
  */
 internal class DdlScript(
     private val originalSql: String,
     dialect: SQLDialect,
 ) {
-    /** What a CREATE statement creates, for the two kinds whose trailing attributes can be recovered. */
-    enum class CreateKind { TABLE, INDEX }
-
     data class Statement(
         val sql: String,
         val offset: Int,
         val table: String?,
         val checkSources: List<String>,
         private val alterPrefixDelta: Int? = null,
-        val createKind: CreateKind? = null,
-        val attributes: TrailingAttributes? = null,
+        val createTableName: String? = null,
+        val indexAttributes: TrailingAttributes? = null,
         val commentTarget: String? = null,
     ) {
         val addsConstraints: Boolean get() = alterPrefixDelta != null
-        val createTableName: String? get() = if (createKind == CreateKind.TABLE) table else null
 
         fun sourceOffset(position: Int): Int = offset + (position - (alterPrefixDelta ?: 0)).coerceAtLeast(0)
     }
 
-    /** Data Knowledge that no kept statement carries, and where it was. */
+    /** Data Knowledge that Sashimi drops, and where it was. [table] names the table lost with it, if any. */
     data class Loss(
         val offset: Int,
-        val kind: StatementKind.Lost,
+        val message: String,
+        val table: String? = null,
     )
 
     val statements = mutableListOf<Statement>()
@@ -44,6 +41,8 @@ internal class DdlScript(
 
     /** Offsets of the dropped statements that may have taken a table with them. */
     val suspects = mutableListOf<Int>()
+
+    /** First keywords of the clauses dropped from the kept statements. */
     val ignored = sortedSetOf<String>()
     private var insideBlock = false
     private val source = StringBuilder(originalSql)
@@ -117,64 +116,85 @@ internal class DdlScript(
         if (!insideBlock && statement.hidesTable()) suspects.add(start)
         when (kind) {
             is StatementKind.Discarded -> discarded.add(kind.label)
-            is StatementKind.Lost -> losses.add(Loss(start, kind))
+            is StatementKind.Lost -> losses.add(Loss(start, kind.message, kind.table))
             StatementKind.Covered, StatementKind.Kept -> Unit
         }
     }
 
     private fun cleanStatement() {
+        val table = targetTable(tokens.createTableStart())
+        when {
+            word(0) == "ALTER" && word(1) == "TABLE" -> if (table != null) cleanAlterTable(table)
+            tokens.createTableStart() != null -> cleanCreateTable(table)
+            else -> cleanOther(table)
+        }
+    }
+
+    private fun cleanCreateTable(table: TargetTable?) {
         val start = tokens.first().range.first
-        val end = tokens.last().range.last + 1
-        if (word(0) == "CREATE") removeClauses()
-        val alterTable = word(0) == "ALTER" && word(1) == "TABLE"
-        val createTableStart = tokens.createTableStart()
-        val table = targetTable(createTableStart)
-        val createKind = tokens.createKind()
-        val attributes = createKind?.let { tokens.trailingAttributes(table?.end, source) }
-
-        // jOOQ keeps no source positions, so CHECK conditions are read from the scanned tokens.
-        fun addStatement(
-            text: String,
-            scanned: List<MatchResult>,
-            alterPrefixDelta: Int? = null,
-        ) {
-            val checks = scanned.extractCheckConditions(originalSql)
-            statements.add(
-                Statement(
-                    sql = text,
-                    offset = start,
-                    table = table?.name,
-                    checkSources = checks,
-                    alterPrefixDelta = alterPrefixDelta,
-                    createKind = createKind,
-                    attributes = attributes,
-                    commentTarget = tokens.commentTarget(originalSql),
-                ),
-            )
+        val opening = table?.end?.takeIf { word(it) == "(" }
+        val closing = opening?.let(tokens::closingParenthesis)
+        var kept: List<MatchResult> = tokens
+        var end = tokens.last().range.last + 1
+        // Without a column list, jOOQ gets the statement as it is.
+        if (table != null && closing != null) {
+            val elements = TableElements(table.name, source, ignored, losses)
+            kept = elements.retainColumnList(tokens.subList(opening + 1, closing))
+            elements.dropAttributes(tokens.subList(closing + 1, tokens.size))
+            end = tokens[closing].range.last + 1
         }
+        statements.add(
+            Statement(
+                sql = source.substring(start, end),
+                offset = start,
+                table = table?.name,
+                // jOOQ keeps no source positions, so CHECK conditions are read from the scanned tokens.
+                checkSources = kept.extractCheckConditions(originalSql),
+                createTableName = table?.name,
+            ),
+        )
+    }
 
-        if (alterTable && table != null) {
-            // PostgreSQL's optional descendant marker: ALTER TABLE [ONLY] name [*].
-            val actionsStart = if (word(table.end) == "*") table.end + 1 else table.end
-            val actions = tokens.subList(actionsStart, tokens.size)
-            val firstAction = actions.take(1).ifEmpty { null }
-            actions.retainConstraints(source)
-            if (actions.isNotEmpty()) {
-                val bodyStart = actions.first().range.first
-                val bodyEnd = actions.last().range.last + 1
-                removeClauses(initialDepth = 1)
-                // jOOQ exposes constraints only on CREATE TABLE and requires at least one column.
-                // TableDefinitions takes only constraints from this temporary declaration.
-                val prefix = "CREATE TABLE ${table.name} (x INT, "
-                val text = prefix + source.substring(bodyStart, bodyEnd) + ")"
-                val delta = prefix.length - (bodyStart - start)
-                addStatement(text, actions, alterPrefixDelta = delta)
-            } else {
-                firstAction?.discardedAction()?.let { discarded.add(it.label) }
-            }
-        } else if (!alterTable) {
-            addStatement(source.substring(start, end), tokens)
+    private fun cleanAlterTable(table: TargetTable) {
+        // PostgreSQL's optional descendant marker: ALTER TABLE [ONLY] name [*].
+        val actions = tokens.drop(if (word(table.end) == "*") table.end + 1 else table.end)
+        val additions = actions.constraintAdditions()
+        if (additions.isEmpty()) {
+            actions.ifEmpty { null }?.discardedAction()?.let { discarded.add(it.label) }
+            return
         }
+        val kept = TableElements(table.name, source, ignored, losses).retainConstraints(actions, additions)
+        val start = tokens.first().range.first
+        val bodyStart = kept.first().range.first
+        // jOOQ exposes constraints only on CREATE TABLE and requires at least one column.
+        // TableDefinitions takes only constraints from this temporary declaration.
+        val prefix = "CREATE TABLE ${table.name} (x INT, "
+        statements.add(
+            Statement(
+                sql = prefix + source.substring(bodyStart, kept.last().range.last + 1) + ")",
+                offset = start,
+                table = table.name,
+                checkSources = kept.extractCheckConditions(originalSql),
+                alterPrefixDelta = prefix.length - (bodyStart - start),
+            ),
+        )
+    }
+
+    /** Reads a CREATE UNIQUE INDEX or a COMMENT ON. */
+    private fun cleanOther(table: TargetTable?) {
+        val isIndex = tokens.createsUniqueIndex()
+        if (isIndex) removeIndexStorage()
+        val start = tokens.first().range.first
+        statements.add(
+            Statement(
+                sql = source.substring(start, tokens.last().range.last + 1),
+                offset = start,
+                table = table?.name,
+                checkSources = emptyList(),
+                indexAttributes = if (isIndex) tokens.trailingAttributes(table?.end, source) else null,
+                commentTarget = tokens.commentTarget(originalSql),
+            ),
+        )
     }
 
     private data class TargetTable(
@@ -199,77 +219,30 @@ internal class DdlScript(
         return TargetTable(if (columnComment) parts.substringBeforeLast('.') else parts, end)
     }
 
-    private fun removeClauses(initialDepth: Int = 0) {
-        var depth = initialDepth
+    /** Blanks the storage clauses around a WHERE condition, which jOOQ can then read. */
+    private fun removeIndexStorage() {
+        var depth = 0
         // Names in the CREATE header (including unquoted LOGGING) are never clauses.
-        var i = tokens.indexOfFirst { it.value == "(" }
-        if (i < 0) return
-        while (i < tokens.size) {
-            when (word(i)) {
-                "(" -> depth++
-                ")" -> depth--
-            }
-            val clause = clauseAt(i, depth)
-            if (clause == null) {
-                i++
-            } else {
-                ignored.add(clause.label)
-                erase(i, clause.end)
-                i = clause.end
-            }
+        for (i in tokens.indices.drop(tokens.indexOfFirst { it.value == "(" }.coerceAtLeast(0))) {
+            val word = word(i).orEmpty()
+            if (word == "(") depth++
+            if (word == ")") depth--
+            val end =
+                when {
+                    depth > 0 -> i
+                    word in logging -> i + 1
+                    word == "TABLESPACE" && tokens.isName(i + 1) -> tokens.nameEnd(i + 1)
+                    else -> i
+                }
+            if (end == i) continue
+            ignored.add(word)
+            source.blankRange(tokens[i].range.first..tokens[end - 1].range.last)
         }
     }
 
     private fun word(index: Int): String? = tokens.word(index)
 
-    private data class Clause(
-        val label: String,
-        val end: Int,
-    )
-
-    private fun clauseAt(
-        i: Int,
-        depth: Int,
-    ): Clause? {
-        val keyword = tokens[i].value.uppercase()
-        return when {
-            depth > 1 || followsNamePrefix(i) -> null
-            depth == 0 && keyword in logging -> Clause(keyword, i + 1)
-            depth == 0 && keyword == "TABLESPACE" && tokens.isName(i + 1) -> Clause(keyword, tokens.nameEnd(i + 1))
-            tokens.createsUniqueIndex() -> null
-            keyword == "USING" && word(i + 1) == "INDEX" -> Clause("USING INDEX", indexSpecEnd(i + 2))
-            keyword in states && depth == 1 -> Clause(keyword, i + 1)
-            else -> null
-        }
-    }
-
-    private fun followsNamePrefix(i: Int): Boolean {
-        val previous = word(i - 1)
-        return previous in namePrefixes || (previous == "INDEX" && word(i - 2) != "USING")
-    }
-
-    private fun indexSpecEnd(start: Int): Int {
-        var index = start
-        while (index < tokens.size && word(index) !in indexBoundaries) {
-            if (word(index) == "(") index = tokens.closingParenthesis(index) ?: break
-            index++
-        }
-        return index
-    }
-
-    private fun erase(
-        start: Int,
-        end: Int,
-    ) {
-        for (index in start until end) {
-            source.blankRange(tokens[index].range)
-        }
-    }
-
     private companion object {
-        val namePrefixes = setOf("(", ",", ".", "CONSTRAINT", "DEFAULT", "TABLE", "ON", "REFERENCES")
-        val states = setOf("ENABLE", "DISABLE", "VALIDATE", "NOVALIDATE", "RELY", "NORELY")
-        val indexBoundaries = states + constraintStarts + setOf(",", ")", "CONSTRAINT", "REFERENCES", "NOT", "NULL")
         val logging = setOf("LOGGING", "NOLOGGING")
 
         // Oracle's alternative quoting allows apostrophes inside paired or custom delimiters.
@@ -299,85 +272,7 @@ internal class DdlScript(
     }
 }
 
-private fun List<MatchResult>.createKind(): DdlScript.CreateKind? =
-    when {
-        createTableStart() != null -> DdlScript.CreateKind.TABLE
-        createsUniqueIndex() -> DdlScript.CreateKind.INDEX
-        else -> null
-    }
-
 internal const val TARGET_AFTER_THREE_KEYWORDS = 3
-
-private val constraintStarts = setOf("PRIMARY", "UNIQUE", "FOREIGN", "CHECK")
-
-private fun StringBuilder.blankRange(range: IntRange) {
-    for (offset in range) {
-        if (this[offset] != '\n' && this[offset] != '\r') this[offset] = ' '
-    }
-}
-
-private fun MutableList<MatchResult>.retainConstraints(source: StringBuilder) {
-    val additions = constraintAdditions()
-    // Keep source offsets stable when dropping ADD keywords, grouping parentheses or unrelated actions.
-    val separators = asSequence().filter { it.value == "," }.iterator()
-    val retained = mutableListOf<MatchResult>()
-    for (addition in additions) {
-        if (retained.isNotEmpty()) {
-            val gapStart = retained.last().range.last + 1
-            // Additions follow source order, so the shared iterator only ever moves forward.
-            val comma = separators.asSequence().first { it.range.first >= gapStart }
-            source.blankRange(gapStart until comma.range.first)
-            source.blankRange(comma.range.last + 1 until addition.first().range.first)
-            // USING INDEX must stop at this separator even after ADD has been removed.
-            retained.add(comma)
-        }
-        retained.addAll(addition)
-    }
-    clear()
-    addAll(retained)
-}
-
-private fun List<MatchResult>.constraintAdditions(): List<List<MatchResult>> =
-    commaSeparated()
-        .filter { it.first().value.equals("ADD", ignoreCase = true) }
-        .flatMap { action ->
-            val body = action.drop(1)
-            if (body.firstOrNull()?.value == "(" && body.last().value == ")") {
-                body.subList(1, body.lastIndex).commaSeparated()
-            } else {
-                listOf(body)
-            }
-        }.mapNotNull { it.constraintElement() }
-
-private fun List<MatchResult>.constraintElement(): List<MatchResult>? =
-    when {
-        firstOrNull()?.value?.uppercase() in constraintStarts -> this
-        !firstOrNull()?.value.equals("CONSTRAINT", ignoreCase = true) -> null
-        // A name may itself be a constraint keyword (CONSTRAINT primary PRIMARY KEY), so check the named form first.
-        getOrNull(2)?.value?.uppercase() in constraintStarts -> this
-        // MySQL permits CONSTRAINT without a symbol. Pass the unnamed form to jOOQ.
-        getOrNull(1)?.value?.uppercase() in constraintStarts -> drop(1)
-        else -> null
-    }
-
-// Quoted values are already single tokens. Commas in keys and CHECK expressions stay inside parentheses.
-private fun List<MatchResult>.commaSeparated(): List<List<MatchResult>> {
-    val parts = mutableListOf<List<MatchResult>>()
-    var depth = 0
-    var start = 0
-    for ((index, token) in withIndex()) {
-        when {
-            token.value == "(" -> depth++
-            token.value == ")" -> depth--
-            token.value == "," && depth == 0 -> {
-                parts.add(subList(start, index).toList())
-                start = index + 1
-            }
-        }
-    }
-    if (start < size) parts.add(drop(start))
-    return parts.filter { it.isNotEmpty() }
-}
 
 private val mysqlEscape = Regex("""\\[\s\S]""")
 

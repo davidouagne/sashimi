@@ -86,7 +86,7 @@ class SashimiMainTest {
     }
 
     @Test
-    fun `recovered table and index attributes share one warning and do not fail transcription`(
+    fun `dropped table and index attributes share one warning and do not fail transcription`(
         @TempDir dir: File,
     ) {
         val sql =
@@ -104,8 +104,7 @@ class SashimiMainTest {
                 val warnings = logMessages(Level.WARNING) { assertEquals(0, newCommand(input).call()) }
                 assertEquals(
                     listOf(
-                        "Ignored Oracle physical clauses: TABLESPACE, " +
-                            "table attributes (LOB, PARTITION, SEGMENT), index attributes (PCTFREE)",
+                        "Ignored Physical Details: LOB, PARTITION, SEGMENT, TABLESPACE, index attributes (PCTFREE)",
                     ),
                     warnings,
                 )
@@ -148,7 +147,7 @@ class SashimiMainTest {
     ) {
         val input = File(dir, "schema.sql")
         for (create in listOf("CREATE GLOBAL TEMPORARY TABLE", "CREATE OR REPLACE TABLE")) {
-            input.writeText("CREATE TABLE T (ID INT REFERENCES M (ID)); $create M (ID INT ???);")
+            input.writeText("CREATE TABLE T (ID INT REFERENCES M (ID)); $create M (ID ???);")
             val command = newCommand(input).apply { stubMissingTargets = true }
             val errors = logMessages(Level.SEVERE) { assertEquals(1, command.call()) }
             assertTrue("for table M skipped" in errors.single(), errors.toString())
@@ -363,7 +362,7 @@ class SashimiMainTest {
             """
             CREATE TABLE A (id INT);
             -- comment with ; delimiter
-            CREATE TABLE "S".BROKEN (id INT ???);
+            CREATE TABLE "S".BROKEN (id ???);
             COMMENT ON COLUMN A.id IS 'before; after';
             /* ; */ CREATE TABLE B (id INT);
             COMMENT ON COLUMN B.id IS 'still here';

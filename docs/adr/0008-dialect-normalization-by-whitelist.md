@@ -9,7 +9,7 @@ Sashimi transcribes only Data Knowledge (see `CONTEXT.md`). jOOQ's free edition 
 For 2.0.0, a Dialect Normalization step rewrites the DDL into standard SQL by keeping only what carries Data Knowledge. All other content is discarded:
 
 - **Statements.** Only `CREATE TABLE`, `ALTER TABLE … ADD` constraint, `COMMENT ON` and `CREATE UNIQUE INDEX` are kept, in every dialect. `COMMENT ON` is read for tables and columns; a comment on a schema, an index or a constraint is a Knowledge Loss until Sashimi can place it.
-- **Table definitions.** Everything after the column list of a `CREATE TABLE` is dropped. Each column or constraint keeps only its name, type, `NOT NULL`, `CONSTRAINT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES` and `CHECK`.
+- **Table definitions.** Everything after the column list of a `CREATE TABLE` is dropped. Each column or constraint keeps only its name, type, `NOT NULL`, `CONSTRAINT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES` and `CHECK`. A fact that a dropped clause implies is written in its place: `NOT NULL` for an identity or `DEFAULT ON NULL`, and a text type for a virtual column declared without one.
 - **Oracle only.** Oracle types are rewritten to standard types with an explicit mapping. `CHECK` conditions are captured verbatim before jOOQ sees them, so an Oracle-only function can no longer make a table unparseable.
 
 Discarded Physical Details are summarized once per file. Each Knowledge Loss is reported as a warning with its location and does not change the exit code. Only a skipped statement that the whitelist keeps changes the exit code, to 1.

@@ -66,7 +66,7 @@ private val commentedObjects = setOf("SCHEMA", "INDEX", "CONSTRAINT")
 private val knowledgeActions = setOf("ADD", "ALTER", "CHANGE", "DROP", "MODIFY", "RENAME")
 
 private val mysqlModifiers = setOf("IGNORE", "ONLINE", "OFFLINE")
-private val plainWord = Regex("[A-Za-z][A-Za-z0-9_]*")
+internal val plainWord = Regex("[A-Za-z][A-Za-z0-9_]*")
 
 internal fun List<MatchResult>.statementKind(): StatementKind =
     when (word(0)) {
