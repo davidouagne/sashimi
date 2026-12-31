@@ -17,6 +17,7 @@ invariant and its `obeys` rule as documentation. Use the text inside the CHECK
 parentheses, collapsing whitespace between tokens and preserving quoted text.
 Line comments are dropped: once line breaks collapse, a `--` comment would
 otherwise appear to swallow the rest of the condition. Block comments stay.
+A comment on the constraint comes first, followed by the condition as `(SQL: …)`.
 Use warning severity and omit the expression until
 [#147](https://github.com/davidouagne/sashimi/issues/147) introduces FHIRPath
 translation. A CHECK that forces a column to be present still sets its minimum

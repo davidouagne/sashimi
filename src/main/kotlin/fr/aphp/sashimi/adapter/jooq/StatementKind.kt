@@ -134,6 +134,8 @@ private fun List<MatchResult>.commentKeywords(): StatementKind {
     return when {
         word(1) != "ON" -> discarded("COMMENT")
         kind == "TABLE" || kind == "COLUMN" -> StatementKind.Kept
+        // PostgreSQL also has COMMENT ON CONSTRAINT name ON DOMAIN domain.
+        kind == "CONSTRAINT" && word(TARGET_AFTER_THREE_KEYWORDS + 2) != "DOMAIN" -> StatementKind.Kept
         kind in knowledgeObjects -> StatementKind.Covered
         kind in commentedObjects -> lost("COMMENT ON $kind", index + 1)
         else -> discarded("COMMENT ON", kind)

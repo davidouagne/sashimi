@@ -4,8 +4,10 @@ CREATE TABLE public.customer (
     birth_date DATE,
     updated_at TIMESTAMP,
     CONSTRAINT customer_email_check CHECK ((email <> '')),
-    CONSTRAINT customer_pkey PRIMARY KEY (id)
+    CONSTRAINT customer_pkey PRIMARY KEY (id),
+    CONSTRAINT customer_email_key UNIQUE (email)
 );
+CREATE UNIQUE INDEX customer_lower_email_key ON public.customer (lower((email)::text)) WHERE (birth_date IS NOT NULL);
 COMMENT ON TABLE public.customer IS 'Customers; one row each';
 COMMENT ON COLUMN public.customer.email IS 'Login address';
 CREATE TABLE public.purchase (

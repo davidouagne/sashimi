@@ -5,13 +5,13 @@ import org.jooq.impl.QOM
 
 internal class SqlComments {
     /** The SQL keyword after COMMENT ON. */
-    private enum class CommentKind { TABLE, COLUMN }
+    private enum class CommentKind { TABLE, COLUMN, CONSTRAINT }
 
     private data class Target(
         val name: Name,
         val kind: CommentKind,
     ) {
-        val table: Name? get() = if (kind == CommentKind.COLUMN) name.qualifier() else name
+        val table: Name? get() = if (kind == CommentKind.TABLE) name else name.qualifier()
     }
 
     private data class Entry(
@@ -24,16 +24,21 @@ internal class SqlComments {
     private val attached = mutableMapOf<Target, Entry>()
     private val tables = mutableSetOf<Name>()
 
-    /** Records [query]; [spelling] is the target as written, used only in warnings. */
+    /**
+     * Records [query]; [spelling] is the target as written, used only in warnings.
+     * When [isConstraint], the column that [query] names is a constraint.
+     */
     fun add(
         query: QOM.CommentOn,
         spelling: String?,
+        isConstraint: Boolean = false,
     ) {
+        val columnKind = if (isConstraint) CommentKind.CONSTRAINT else CommentKind.COLUMN
         // Views, functions and other objects never carry a table or column comment.
         val target =
             when (query.`$objectType`()) {
                 QOM.CommentObjectType.TABLE -> query.`$table`()?.let { Target(it.qualifiedName, CommentKind.TABLE) }
-                QOM.CommentObjectType.COLUMN -> query.`$field`()?.let { Target(it.qualifiedName, CommentKind.COLUMN) }
+                QOM.CommentObjectType.COLUMN -> query.`$field`()?.let { Target(it.qualifiedName, columnKind) }
                 else -> null
             } ?: return
         entries.add(Entry(target, spelling ?: target.name.toString(), query.`$comment`().comment))
@@ -78,6 +83,12 @@ internal class SqlComments {
     /** Marks the first comment on column [name] as used and returns its text, unless blank. */
     fun attachToColumn(name: Name): String? = attach(Target(name, CommentKind.COLUMN))
 
+    /** Marks the first comment on constraint [name] of [table] as used and returns its text, unless blank. */
+    fun attachToConstraint(
+        table: Name,
+        name: Name,
+    ): String? = attach(Target(table.append(name.unqualifiedName()), CommentKind.CONSTRAINT))
+
     private fun attach(target: Target): String? {
         val entry = entries.firstOrNull { it.target == target } ?: return null
         attached[target] = entry
@@ -96,7 +107,7 @@ internal class SqlComments {
             if (first != null) {
                 warn("duplicate $label: ignored")
             } else {
-                val missing = if (target.kind == CommentKind.COLUMN && target.table in tables) "column" else "table"
+                val missing = if (target.table in tables) target.kind.name.lowercase() else "table"
                 warn("$label matches no $missing: ignored")
             }
         }
@@ -109,7 +120,7 @@ internal fun List<MatchResult>.commentTarget(sql: String): String? {
     val kind = getOrNull(2)?.value?.uppercase()
     val start = TARGET_AFTER_THREE_KEYWORDS
     val end = indexOfLast { it.value.equals("IS", ignoreCase = true) }
-    return if ((kind == "TABLE" || kind == "COLUMN") && end > start) {
+    return if (kind in setOf("TABLE", "COLUMN", "CONSTRAINT") && end > start) {
         sql.substring(this[start].range.first, this[end - 1].range.last + 1)
     } else {
         null

@@ -56,7 +56,7 @@ class SqlScriptDiagnosticsTest {
         val errors = logMessages(Level.SEVERE) { parser.parse(sql) }
         assertEquals(2, errors.size, errors.toString())
         assertTrue("for table T skipped" in errors.first(), errors.first())
-        assertTrue("PCTFREE 10" in errors.first(), errors.first())
+        assertTrue("[1:34]" in errors.first(), errors.first())
         assertTrue("for table S.T skipped" in errors.last(), errors.last())
     }
 
