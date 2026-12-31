@@ -44,7 +44,8 @@ data class SqlUniqueKey(
 
 /**
  * [sourceText] preserves the DDL condition for documentation. [conditionText] is
- * the PostgreSQL rendering retained for stable anonymous keys and fallback text.
+ * the PostgreSQL rendering retained for stable anonymous keys and fallback text,
+ * or the source text of a condition the parser cannot read (ADR-0005).
  */
 data class SqlCheckConstraint(
     val name: String?,

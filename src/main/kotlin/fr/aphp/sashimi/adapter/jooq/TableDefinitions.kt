@@ -40,12 +40,12 @@ internal class TableDefinitions(
     private val latestIndex = mutableMapOf<Name, Int>()
 
     // ALTER appends the same CHECK objects. Equal conditions may have different source spellings.
-    private val sources = IdentityHashMap<QOM.Check, String>()
+    private val sources = IdentityHashMap<QOM.Check, CheckSource>()
 
     // One name may be resolved from several statements: report each outcome once.
     private val reported = mutableSetOf<String>()
 
-    fun sourceOf(check: QOM.Check): String? = sources[check]
+    fun sourceOf(check: QOM.Check): CheckSource? = sources[check]
 
     val tables: List<QOM.CreateTable> get() = declarations
 

@@ -2,6 +2,7 @@ package fr.aphp.sashimi.adapter.jooq
 
 import fr.aphp.sashimi.application.DdlParser
 import fr.aphp.sashimi.application.ParseResult
+import fr.aphp.sashimi.domain.sql.CheckCondition
 import fr.aphp.sashimi.domain.sql.SourceDialect
 import fr.aphp.sashimi.domain.sql.SqlCheckConstraint
 import fr.aphp.sashimi.domain.sql.SqlColumn
@@ -57,8 +58,8 @@ class SqlTableParser : DdlParser {
                     SQLDialect.DEFAULT
                 }
 
-        val script = DdlScript(sql, dialect, isOracle)
         val parser = DSL.using(dialect).parser()
+        val script = DdlScript(sql, dialect, isOracle) { !isOracle || parser.canReadCondition(it) }
         val indexAttributes = mutableSetOf<String?>()
         var skipped = false
         val skippedTables = mutableSetOf<Name>()
@@ -131,15 +132,6 @@ class SqlTableParser : DdlParser {
         if (labels.isNotEmpty()) ignored.add("index attributes (${labels.joinToString()})")
         if (ignored.isNotEmpty()) log.warn("Ignored Physical Details: ${ignored.joinToString()}")
     }
-
-    private fun Parser.tryParse(sql: String): Result<Queries> =
-        try {
-            Result.success(parse(sql))
-        } catch (e: ParserException) {
-            Result.failure(e)
-        } catch (e: NumberFormatException) {
-            Result.failure(e)
-        }
 
     private fun logSkipped(
         sql: String,
@@ -230,13 +222,21 @@ class SqlTableParser : DdlParser {
         )
     }
 
-    private fun TableDefinitions.toSqlCheck(check: QOM.Check) =
-        SqlCheckConstraint(
+    private fun TableDefinitions.toSqlCheck(check: QOM.Check): SqlCheckConstraint {
+        val source = sourceOf(check)
+        val opaque = source?.takeUnless { it.readable }
+        return SqlCheckConstraint(
             name = check.`$name`().last()?.takeIf { it.isNotBlank() },
-            conditionText = postgres.render(check.`$condition`()),
-            sourceText = sourceOf(check),
-            condition = check.`$condition`().toCheckCondition(),
+            conditionText = opaque?.text ?: postgres.render(check.`$condition`()),
+            sourceText = source?.text,
+            condition =
+                if (opaque == null) {
+                    check.`$condition`().toCheckCondition()
+                } else {
+                    CheckCondition.Unsupported("condition jOOQ cannot read")
+                },
         )
+    }
 
     private fun TableDefinitions.toSqlForeignKey(fk: QOM.ForeignKey): SqlForeignKey {
         val resolution = resolve(fk.`$referencesTable`().qualifiedName)
@@ -254,3 +254,16 @@ private fun String.locationOf(offset: Int): String {
     val line = subSequence(0, offset).count { it == '\n' } + 1
     return "[$line:${offset - lastIndexOf('\n', offset - 1)}]"
 }
+
+private fun Parser.canReadCondition(sql: String): Boolean = attempt { parseCondition(sql) }.isSuccess
+
+private fun Parser.tryParse(sql: String): Result<Queries> = attempt { parse(sql) }
+
+private fun <T> attempt(parse: () -> T): Result<T> =
+    try {
+        Result.success(parse())
+    } catch (e: ParserException) {
+        Result.failure(e)
+    } catch (e: NumberFormatException) {
+        Result.failure(e)
+    }
