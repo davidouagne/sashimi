@@ -22,7 +22,7 @@ class SqlScriptDiagnosticsTest {
         val exported =
             """
             CREATE TABLE A (id INT NOT NULL disable novalidate, PRIMARY KEY (id) USING INDEX "S".IX RELY) NOLOGGING;
-            CREATE INDEX IX2 ON A(id) TABLESPACE "DATA" LOGGING;
+            CREATE UNIQUE INDEX IX2 ON A(id) TABLESPACE "DATA" LOGGING;
             CREATE TABLE B (id INT) LOGGING;
             """.trimIndent()
         val warnings = logMessages(Level.WARNING) { assertEquals(3, parser.parse(clean + exported).size) }
@@ -45,14 +45,14 @@ class SqlScriptDiagnosticsTest {
 
     @Test
     fun `state keywords in index expressions are identifiers`() {
-        val sql = "CREATE TABLE T (id INT, enable INT); CREATE INDEX ix ON T (id + enable);"
+        val sql = "CREATE TABLE T (id INT, enable INT); CREATE UNIQUE INDEX ix ON T (id + enable);"
         val warnings = logMessages(Level.WARNING) { parser.parse(sql) }
         assertTrue(warnings.isEmpty(), warnings.toString())
     }
 
     @Test
     fun `rejected indexes and column comments identify their table`() {
-        val sql = "CREATE INDEX IX ON T (id, ) PCTFREE 10; COMMENT ON COLUMN S.T.id IS ;"
+        val sql = "CREATE UNIQUE INDEX IX ON T (id, ) PCTFREE 10; COMMENT ON COLUMN S.T.id IS ;"
         val errors = logMessages(Level.SEVERE) { parser.parse(sql) }
         assertEquals(2, errors.size, errors.toString())
         assertTrue("for table T skipped" in errors.first(), errors.first())

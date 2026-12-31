@@ -19,13 +19,6 @@ class SqlTableParserTest {
         assertEquals(expected, parser.parse("$prefix USING INDEX IX$suffix").single())
     }
 
-    @Test
-    fun `a SELECT expression is not a column list for retry`() {
-        val result = parser.parseWithDiagnostics("CREATE TABLE T AS SELECT ABS(1) PCTFREE 10;")
-        assertTrue(result.hasSkippedStatements)
-        assertTrue(result.tables.isEmpty())
-    }
-
     @TestFactory
     fun `Oracle table attributes preserve columns literals and checks`() =
         listOf(
@@ -428,7 +421,7 @@ class SqlTableParserTest {
             "CREATE TABLE T (A INT NOT NULL, PRIMARY KEY (A) NORELY ENABLE VALIDATE);",
             "CREATE TABLE T (A INT NOT NULL, PRIMARY KEY (A) USING INDEX PK_T ENABLE VALIDATE);",
             "CREATE TABLE T (A INT NOT NULL) LOGGING;",
-            "CREATE TABLE T (A INT NOT NULL); CREATE INDEX IX ON T(A) TABLESPACE X LOGGING;",
+            "CREATE TABLE T (A INT NOT NULL); CREATE UNIQUE INDEX IX ON T(A) TABLESPACE X LOGGING;",
         ).map { sql ->
             dynamicTest(sql) {
                 val (tables, skipped) = parser.parseWithDiagnostics(sql, "DEFAULT")

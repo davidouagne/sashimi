@@ -64,6 +64,8 @@ class SqlTableParser : DdlParser {
         val skippedTables = mutableSetOf<Name>()
         val definitions = TableDefinitions(log::warn, log::debug)
         val comments = SqlComments()
+        script.losses.mapNotNullTo(skippedTables) { loss -> loss.kind.table?.let(parser::parseName) }
+        reportDropped(sql, script)
         for (statement in script.statements) {
             val original = parser.tryParse(statement.sql)
             val parsed =
@@ -102,6 +104,23 @@ class SqlTableParser : DdlParser {
             else -> SourceDialect.DEFAULT
         }
 
+    /** Losses and discarded statements never affect the exit code (ADR-0008). */
+    private fun reportDropped(
+        sql: String,
+        script: DdlScript,
+    ) {
+        for (loss in script.losses) {
+            log.warn("Knowledge Loss at ${sql.locationOf(loss.offset)}: ${loss.kind.message}")
+        }
+        for (offset in script.suspects) {
+            val location = sql.locationOf(offset)
+            log.warn("Discarded statement at $location may hide a CREATE TABLE: check its separator and quotes")
+        }
+        if (script.discarded.isNotEmpty()) {
+            log.info("Discarded statements without Data Knowledge: ${script.discarded.joinToString()}")
+        }
+    }
+
     private fun warnIgnored(
         clauses: Set<String>,
         recovered: Map<DdlScript.CreateKind, Set<String?>>,
@@ -135,15 +154,14 @@ class SqlTableParser : DdlParser {
             } else {
                 statement.offset
             }
-        val line = sql.subSequence(0, offset).count { it == '\n' } + 1
-        val column = offset - sql.lastIndexOf('\n', offset - 1)
+        val location = sql.locationOf(offset)
         val table = statement.table?.let { " for table $it" }.orEmpty()
         val detail = (error.message ?: error.javaClass.simpleName).replace(Regex("[\\r\\n]+"), " ")
         val message =
             if (error is ParserException) {
-                detail.replaceFirst("[${error.line()}:${error.column()}]", "[$line:$column]")
+                detail.replaceFirst("[${error.line()}:${error.column()}]", location)
             } else {
-                "statement starting at [$line:$column] $detail"
+                "statement starting at $location $detail"
             }
         log.error("SQL statement$table skipped: $message")
     }
@@ -230,4 +248,10 @@ class SqlTableParser : DdlParser {
             targetColumns = fk.`$referencesFields`().map { it.unqualifiedName.unquotedName().toString() },
         )
     }
+}
+
+/** The 1-based `[line:column]` of [offset]. */
+private fun String.locationOf(offset: Int): String {
+    val line = subSequence(0, offset).count { it == '\n' } + 1
+    return "[$line:${offset - lastIndexOf('\n', offset - 1)}]"
 }
