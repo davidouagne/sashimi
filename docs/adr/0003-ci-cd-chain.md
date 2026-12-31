@@ -13,11 +13,15 @@ Parallel jobs, `permissions: {}` at workflow level with minimal per-job elevatio
 | `lint` | `ktlintCheck` (style) + `detekt` (static analysis) |
 | `test` | JDK 21; `test` + `jacocoTestReport` + `jacocoTestCoverageVerification` (coverage gate); JaCoCo step summary + HTML artifact; Codecov upload (OIDC) |
 | `build` | `quarkusBuild` + smoke of the runner jar: `--version` (must equal `gradle.properties`), `--help`, then `transcribe` on one fixture DDL, failing if no non-empty `.fsh` is produced |
-| `CI status` | aggregator: `needs: [lint, test, build]`, `if: always()`; the single stable required context |
+| `sushi` | after `build`: runs its jar on every fixture DDL and compiles the FSH with SUSHI (`scripts/check-fsh.py`) |
+| `skills` | managed skill files and tests of the Python scripts (ADR-0004) |
+| `CI status` | aggregator: `needs: [lint, test, build, sushi, skills]`, `if: always()`; the single stable required context |
 
 No separate type-checking job: Kotlin's compiler is the type checker, and every job already compiles.
 
 **JDK**: 21 only, no matrix. Sashimi ships a runner jar (`jvmToolchain(21)`), not a library installed into heterogeneous runtimes.
+
+**SUSHI**: the fixture goldens catch any change in the generated FSH, but not FSH that does not compile. The `sushi` job runs `transcribe --stub-missing-targets` on each fixture and compiles each result as its own SUSHI project, since fixtures reuse the same Ids. Any error fails the job; warnings and the SUSHI version only go to the step summary. SUSHI is **unpinned** (`fsh-sushi@latest`), because users compile with the current release. The cost is that a SUSHI release, or an outage of npm or the FHIR package registry, can block a PR. `audit.yml` therefore runs the same check weekly, to reveal a breaking release early.
 
 **Coverage**: the real gate is `jacocoTestCoverageVerification` (LINE ≥ 85%, `build.gradle.kts`), a floor just below the level measured at adoption (87.5% by JaCoCo), to be raised over time. Codecov is **purely informational** (`codecov.yml`: `project` and `patch` `informational: true`) so that a Codecov outage or a fork PR without OIDC can never fail CI; the upload still runs with `if: always()` and `fail_ci_if_error: false`. Codecov reports a lower figure than JaCoCo because it counts lines differently; the JaCoCo figure is the one that gates.
 
