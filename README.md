@@ -7,6 +7,19 @@
 
 Kotlin/Quarkus CLI tool that parses a SQL DDL file and generates **FSH Logical Models** (FHIR Shorthand).
 
+## Scope
+
+Sashimi transcribes the **Data Knowledge** of a DDL, meaning what it says about the stored data, and nothing else:
+
+| | Content | What Sashimi does |
+|---|---|---|
+| **Transcribed** | schemas, tables, columns (type, length, precision, scale, nullability), comments on tables, columns and constraints, primary, foreign and unique keys, unique indexes, CHECK constraints | Generates one Logical Model per table |
+| **Knowledge Loss** | Data Knowledge that a Logical Model cannot carry: `DEFAULT` values, views, sequences, triggers, virtual column expressions, user-defined types… | Drops it and reports each occurrence |
+| **Physical Detail** | storage and operations: tablespaces, partitions, non-unique indexes, constraint states, grants… | Drops it and lists the kinds once per file |
+
+[What Sashimi reads](#what-sashimi-reads) gives the details, and [Reports and exit codes](#reports-and-exit-codes)
+the messages. Sashimi does not generate a `sushi-config.yaml` or package an Implementation Guide.
+
 ## Stack
 
 | Layer        | Library                                     |
@@ -55,17 +68,6 @@ During parsing, `POSTGRES` folds unquoted identifiers to lowercase and
 (e.g. `BEGINN` becomes `beginn`). The fixtures under
 `src/test/resources/fixtures/` use `DEFAULT`, unless a `dialect.txt` names another.
 
-`ORACLE` parses like `DEFAULT`, but gives types their Oracle meaning:
-
-| Oracle type | Read as |
-|---|---|
-| `DATE` | FHIR `dateTime`, because it holds a time (`date` in the other dialects) |
-| `RAW(n)`, `LONG RAW` | `VARBINARY(n)`, `BLOB` |
-| `VARCHAR2(n BYTE)`, `VARCHAR2(n CHAR)` | the length `n`; the unit is a `Knowledge Loss` |
-| `FLOAT(n)`, `INTERVAL DAY(n) TO SECOND(m)` | the type; its precision is a `Knowledge Loss` |
-| `TIMESTAMP(n) WITH LOCAL TIME ZONE` | `TIMESTAMP(n) WITH TIME ZONE`; `LOCAL` is a `Knowledge Loss` |
-| `XMLTYPE`, `SDO_GEOMETRY`, `LONG`, `BFILE`, `ROWID`, object types and any other | FHIR `string`; the type is a `Knowledge Loss` |
-
 ### Arguments (`transcribe` subcommand)
 
 | Argument        | Required | Default                           | Description                                |
@@ -77,42 +79,14 @@ During parsing, `POSTGRES` folds unquoted identifiers to lowercase and
 
 One `StructureDefinition-<id>.fsh` file is written per table found in the DDL.
 
-Sashimi applies `ALTER TABLE … ADD [CONSTRAINT name] …` for `PRIMARY KEY`,
-`UNIQUE`, `FOREIGN KEY` and `CHECK` in file order, including grouped
-`ADD (CONSTRAINT …, CONSTRAINT …)` and comma-separated `ADD …, ADD …`
-actions. PostgreSQL exports can use `ALTER TABLE [IF EXISTS] [ONLY] name [*]`.
-MySQL's `ADD CONSTRAINT` may omit the constraint name. A constraint name can
-also be a keyword such as `primary`, except `check`, which jOOQ rejects.
-`ALTER TABLE IF NOT EXISTS` is not valid SQL and is ignored.
-ALTER requires a preceding `CREATE TABLE` in the same file, even with
-`IF EXISTS`. Foreign keys and comments can also refer to later declarations.
-An unqualified foreign key target is first looked up in the schema of the
-referencing table: in `S.C`, `REFERENCES T` targets `S.T` if the file declares it.
-Otherwise, all three use the exact table name first. If one side omits the schema,
-a unique match on the table name alone also works (`T` and `S.T`).
-Different explicit schemas never match. An ALTER only sees the tables
-declared before it: after `CREATE TABLE S.T`, `ALTER TABLE T` targets `S.T`
-even if a later `CREATE TABLE T` is the exact match for comments and for foreign
-keys of other schemas. Each use of an ambiguous name triggers a `Knowledge Loss`
-warning listing the candidates.
-Sashimi skips ambiguous ALTERs and comments and keeps ambiguous references
-as written without generating a stub.
-Foreign keys can reference tables outside the file. An ALTER with a missing or
-premature target and a second primary key are each reported as a `Knowledge Loss`.
-So is any other ALTER TABLE action that changes columns, constraints or names, such as
-`ADD` or `MODIFY` on a column, `DROP` or `RENAME`: Sashimi does not apply it.
-Actions on storage, partitions or constraint states are Physical Details.
-An `ADD CONSTRAINT` that follows another action without a comma is a `Knowledge Loss` too.
+## What Sashimi reads
 
-CHECK invariants preserve the original condition in their description.
-Sashimi emits a FHIRPath expression with `Severity: #error` when the entire
-condition can be translated. Supported operations include null tests, comparisons,
-`IN`, `BETWEEN` and Boolean combinations. A CHECK of the form `column IS NOT NULL`
-also makes the column mandatory. Other checks remain documentation with
-`Severity: #warning` and no expression. The INFO summary counts translations.
-DEBUG logs explain each exclusion.
-With `ORACLE`, a condition the parser cannot read, such as `REGEXP_COUNT(…) = 1`, is also kept
-word for word instead of losing the table. See [the translation rules](docs/adr/0006-translate-check-invariants.md).
+A Dialect Normalization step first rewrites the DDL into standard SQL that keeps only its Data Knowledge, in every
+dialect. A clause that Sashimi does not know is dropped, instead of making the whole table unreadable
+([ADR-0008](docs/adr/0008-dialect-normalization-by-whitelist.md)). The mapping from SQL to FHIR is in
+[`CONTEXT.md`](CONTEXT.md#mapping-rules-sql--fhir).
+
+### Statements
 
 In every dialect, Sashimi reads only the statements that describe the stored data:
 `CREATE TABLE`, constraints added by `ALTER TABLE`, `COMMENT ON` a table, column or
@@ -128,6 +102,11 @@ terminators and `SET` or `PROMPT` lines are accepted. If a dropped statement see
 to contain a `CREATE TABLE`, usually because of an unbalanced quote, a warning gives
 its location.
 
+With `ORACLE` or `DEFAULT`, a line containing only `/` also ends a statement
+outside comments and quoted values, as in SQL*Plus exports.
+
+### Table definitions
+
 In every dialect, a `CREATE TABLE` or an added constraint keeps only names, types,
 `NOT NULL`, `CONSTRAINT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES` and `CHECK`:
 
@@ -140,12 +119,39 @@ In every dialect, a `CREATE TABLE` or an added constraint keeps only names, type
   after the column list (`TABLESPACE`, `PARTITION BY`, `LOB … STORE AS`…) and any clause
   Sashimi does not know are dropped.
 
-Sashimi reports what it drops on two levels, and neither changes the exit code:
+### Constraints added by `ALTER TABLE`
 
-| Level | What | Message |
-|---|---|---|
-| `WARN` | Knowledge Loss | `Knowledge Loss at [line:column]: …`, one per occurrence, in file order |
-| `INFO` | Physical Details | `Ignored Physical Details: …`, one per file, with the first keywords of each kind |
+Sashimi applies `ALTER TABLE … ADD [CONSTRAINT name] …` for `PRIMARY KEY`,
+`UNIQUE`, `FOREIGN KEY` and `CHECK` in file order, including grouped
+`ADD (CONSTRAINT …, CONSTRAINT …)` and comma-separated `ADD …, ADD …`
+actions. PostgreSQL exports can use `ALTER TABLE [IF EXISTS] [ONLY] name [*]`.
+MySQL's `ADD CONSTRAINT` may omit the constraint name. A constraint name can
+also be a keyword such as `primary`, except `check`, which jOOQ rejects.
+`ALTER TABLE IF NOT EXISTS` is not valid SQL: it is not applied, and is reported as a `Knowledge Loss`.
+Foreign keys can reference tables outside the file. An ALTER with a missing or
+premature target and a second primary key are each reported as a `Knowledge Loss`.
+So is any other ALTER TABLE action that changes columns, constraints or names, such as
+`ADD` or `MODIFY` on a column, `DROP` or `RENAME`: Sashimi does not apply it.
+Actions on storage, partitions or constraint states are Physical Details.
+An `ADD CONSTRAINT` that follows another action without a comma is a `Knowledge Loss` too.
+
+### Table names
+
+ALTER requires a preceding `CREATE TABLE` in the same file, even with
+`IF EXISTS`. Foreign keys and comments can also refer to later declarations.
+An unqualified foreign key target is first looked up in the schema of the
+referencing table: in `S.C`, `REFERENCES T` targets `S.T` if the file declares it.
+Otherwise, all three use the exact table name first. If one side omits the schema,
+a unique match on the table name alone also works (`T` and `S.T`).
+Different explicit schemas never match. An ALTER only sees the tables
+declared before it: after `CREATE TABLE S.T`, `ALTER TABLE T` targets `S.T`
+even if a later `CREATE TABLE T` is the exact match for comments and for foreign
+keys of other schemas. Each use of an ambiguous name triggers a `Knowledge Loss`
+warning listing the candidates.
+Sashimi skips ambiguous ALTERs and comments and keeps ambiguous references
+as written without generating a stub.
+
+### Unique indexes and constraint comments
 
 A unique index on columns becomes a unique key named after the index, unless a primary key or
 another unique key already covers the same columns. A unique index on an expression, or with a
@@ -154,17 +160,54 @@ another unique key already covers the same columns. A unique index on an express
 warning, without a location, lists the others.
 The comment on a constraint is added to the text of its key element or invariant.
 
-With `ORACLE` or `DEFAULT`, a line containing only `/` also ends a statement
-outside comments and quoted values, as in SQL*Plus exports.
+### CHECK constraints
 
-When one of the statements it reads fails to parse, Sashimi logs its location and the parser error,
-skips that statement and continues. It writes the tables it could transcribe
-and exits with code 1 if it skipped any statement. The exit code is also 1 if a table cannot
-be mapped or written, or if the file gives no Logical Model at all.
+CHECK invariants preserve the original condition in their description.
+Sashimi emits a FHIRPath expression with `Severity: #error` when the entire
+condition can be translated. Supported operations include null tests, comparisons,
+`IN`, `BETWEEN` and Boolean combinations. A CHECK of the form `column IS NOT NULL`
+also makes the column mandatory. Other checks remain documentation with
+`Severity: #warning` and no expression. The INFO summary counts translations.
+DEBUG logs explain each exclusion.
+With `ORACLE`, a condition the parser cannot read, such as `REGEXP_COUNT(…) = 1`, is also kept
+word for word instead of losing the table. See [the translation rules](docs/adr/0006-translate-check-invariants.md).
+
+### Oracle
+
+jOOQ's free edition has no Oracle parser, so the normalization also rewrites Oracle's own syntax.
+`ORACLE` parses like `DEFAULT`, but gives types their Oracle meaning:
+
+| Oracle type | Read as |
+|---|---|
+| `DATE` | FHIR `dateTime`, because it holds a time (`date` in the other dialects) |
+| `RAW(n)`, `LONG RAW` | `VARBINARY(n)`, `BLOB` |
+| `VARCHAR2(n BYTE)`, `VARCHAR2(n CHAR)` | the length `n`; the unit is a `Knowledge Loss` |
+| `FLOAT(n)`, `INTERVAL DAY(n) TO SECOND(m)` | the type; its precision is a `Knowledge Loss` |
+| `TIMESTAMP(n) WITH LOCAL TIME ZONE` | `TIMESTAMP(n) WITH TIME ZONE`; `LOCAL` is a `Knowledge Loss` |
+| `XMLTYPE`, `SDO_GEOMETRY`, `LONG`, `BFILE`, `ROWID`, object types and any other | FHIR `string`; the type is a `Knowledge Loss` |
+
+## Reports and exit codes
+
+Sashimi reports what it drops on two levels. Neither changes the exit code:
+
+| Level | What | Message |
+|---|---|---|
+| `WARN` | Knowledge Loss | `Knowledge Loss at [line:column]: …`, one per occurrence, in file order |
+| `INFO` | Physical Details | `Ignored Physical Details: …`, one per file, with the first keywords of each kind |
+
+| Exit code | When |
+|---|---|
+| `0` | Every statement that Sashimi reads was parsed, and every table was written, even with losses |
+| `1` | A statement that Sashimi reads could not be parsed, a table could not be mapped or written, the file gives no Logical Model at all, or the input file does not exist |
+| `2` | The command line is not valid, for example without `--input` or with an unknown flag |
+
+A statement that cannot be parsed is logged as an `ERROR` with its location and the parser error. Sashimi skips it,
+continues, and writes the tables it could transcribe. An unknown `--dialect` only logs a warning and is read as `DEFAULT`.
 
 ## Example FSH output
 
-From `src/test/resources/fixtures/patient-record/input.sql`:
+Start of the model generated from `src/test/resources/fixtures/patient-record/input.sql`
+(the whole file is `expected.fsh`, next to it):
 
 ```fsh
 Logical: PatientRecord
@@ -173,21 +216,19 @@ Id: patient-record
 Title: "PATIENT_RECORD"
 Characteristics: #can-be-target
 
-* id 1..1 BackboneElement ""
-* id.value 1..1 uuid ""
+* id 1..1 BackboneElement "Column ID of table PATIENT_RECORD"
+* id ^definition = "Column ID of table PATIENT_RECORD."
+* id.value 1..1 uuid "Value of column ID"
+* id.value ^definition = "Value of column ID."
 * id.isPrimaryKey 1..1 boolean "Primary key member"
-* ipp 1..1 string ""
+* id.isPrimaryKey = true
+* id.isPrimaryKey ^definition = "True: column ID is a member of the primary key."
+* ipp 1..1 string "Identifiant permanent du patient (IPP). Attribué par l'établissement, au format \"8 chiffres\"."
 * ipp ^maxLength = 20
-* lastName 1..1 string ""
+* ipp ^definition = "Identifiant permanent du patient (IPP).\nAttribué par l'établissement, au format \"8 chiffres\"."
+* lastName 1..1 string "Column LAST_NAME of table PATIENT_RECORD"
 * lastName ^maxLength = 255
-* firstName 1..1 string ""
-* firstName ^maxLength = 255
-* birthDate 0..1 date ""
-* gender 0..1 string ""
-* gender ^maxLength = 10
-* active 1..1 boolean ""
-* createdAt 1..1 dateTime ""
-* updatedAt 0..1 dateTime ""
+* lastName ^definition = "Column LAST_NAME of table PATIENT_RECORD."
 ```
 
 ## Tests
@@ -210,14 +251,37 @@ Both SQL files must parse without skipped statements and produce identical
 tables. Each additional table in such a fixture has an `expected-<id>.fsh`
 reference file. See `oracle-dbms-metadata/`.
 
+### SUSHI check
+
+The fixtures catch any change in the FSH, but not FSH that does not compile. CI therefore transcribes every
+fixture with `--stub-missing-targets` and compiles the result with the latest
+[SUSHI](https://github.com/FHIR/sushi), for FHIR R4 (4.0.1). Any SUSHI error fails the build. The same check
+runs every week, to catch a breaking SUSHI release early ([ADR-0003](docs/adr/0003-ci-cd-chain.md)).
+To run it locally, with Python and Node installed:
+
+```bash
+./gradlew quarkusBuild
+python scripts/check-fsh.py build/sashimi-<version>-runner.jar
+```
+
 ## Stability
 
-As of `1.0.0`, the `transcribe` CLI's flags (`--input`, `--output`, `--dialect`) are
-considered stable: a breaking change to any of them requires a major version bump.
+Sashimi follows [semantic versioning](https://semver.org). A breaking change to one of these requires a major version:
 
-The FSH generated for a given SQL DDL — the shape, naming, and structure of the produced
-Logical Models — is **not yet** covered by that guarantee and may change in a minor or
-patch release as the mapping continues to evolve.
+- since `1.0.0`, the `transcribe` CLI's flags `--input`, `--output` and `--dialect`;
+- since `2.0.0`, the **shape of the generated FSH** for the same DDL and the same flags:
+  - the name, Id, Title, parent, characteristics and file name of each Logical Model;
+  - the name, type, cardinality, maximum length and fixed value of its elements;
+  - the key, severity and expression of its invariants.
+
+A minor or patch release may still:
+
+- add elements or invariants that leave the existing ones unchanged, for example to transcribe what was a Knowledge Loss;
+- reword descriptions, such as `short` and `^definition`;
+- fix FSH that SUSHI rejects for FHIR R4, the version that Sashimi targets.
+
+Known issue: a `BIGINT` column becomes `integer64`, a type that exists only from FHIR R5 on. SUSHI rejects such a model
+for R4, so this type may change in a minor or patch release.
 
 ## License
 

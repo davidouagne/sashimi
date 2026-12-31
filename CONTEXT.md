@@ -40,19 +40,42 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 | SQL-side                              | FHIR-side                                            |
 |----------------------------------------|-------------------------------------------------------|
 | SQL Table                              | Logical Model (StructureDefinition)                    |
+| Schema and name of the table           | Title as written (`OS_KERN.FALL`), Id in kebab case (`os-kern-fall`), name in Pascal case (`OsKernFall`) |
+| Comment on the table                   | Description                                            |
+| Foreign Key target missing from the DDL | Stub Logical Model, only with `--stub-missing-targets` |
 | SQL Column                             | ElementDefinition (Backbone Element if it carries ≥1 structural fact below, else unwrapped) |
-| SQL Column of type `DATE`               | `dateTime` for Oracle, `date` for all other dialects |
-| SQL Column NOT NULL, or Not-Null-Forcing Column | ElementDefinition.min = 1                     |
+| Name of the column                     | Element name in camel case, from the lowercase words of the name (`START_DATE` → `startDate`, `"mixedCase"` → `mixedcase`) |
+| Type of the column                     | FHIR type, see [SQL types](#sql-types)                 |
+| Length of a text or binary column      | `maxLength` of the element, or of its `.value`. A Foreign Key column has no `.value`, so its length is not kept |
+| Comment on the column                  | Text of the element, see [Element texts](#element-texts)           |
+| SQL Column NOT NULL, identity or `SERIAL` column, or Not-Null-Forcing Column | ElementDefinition.min = 1, otherwise 0 |
 | SQL Column's own value, on a wrapped column | Backbone Element child `.value` — omitted for a Foreign Key column, whose `.fkN.reference` already carries the value |
 | Primary Key member                     | Backbone Element child `.isPrimaryKey: boolean` (present only if true) |
 | Foreign Key                            | Backbone Element child group `.fkN.reference: Reference(target Logical Model)` + `.fkN.targetColumn: string`, one group per distinct Foreign Key, always indexed from `fk1` even for a single FK |
 | Unique Key member                      | Backbone Element child `.uniqueKeyName: string` (the resolved constraint name; the first one, with a Knowledge Loss, if the column belongs to several) |
 | Uniqueness on an expression or on some rows | Documentary Invariant |
 | Comment on a constraint | Added to the definition of `.isPrimaryKey`, `.uniqueKeyName` or `.fkN`, or to the Invariant's description |
-| Numeric precision / scale              | Backbone Element children `.precision: integer` / `.scale: integer` |
+| Numeric precision / scale              | Backbone Element children `.precision: integer` / `.scale: integer` (each present only if not 0). Integers get the default precision of their type, such as 10 for `INTEGER`, and `TIMESTAMP(3)` has a precision of 3 |
 | Check Constraint                       | Enforced Invariant if translatable, otherwise Documentary Invariant |
 
-**Element texts.** Every generated column and Backbone Element child has a one-line `short` and an explicit FSH `^definition`. A column comment documents the column itself, including a Backbone Element wrapper. Its definition keeps line breaks. Without a comment, the text uses the SQL column and table names. Backbone Element children describe their own role. The root keeps the model's Title and Description.
+### SQL types
+
+| SQL type | FHIR type |
+|---|---|
+| `VARCHAR`, `CHAR`, `CLOB`, `TEXT` and their variants | `string` |
+| `BOOLEAN` | `boolean` |
+| `INTEGER`, `SMALLINT`, `TINYINT` | `integer` |
+| `BIGINT` | `integer64`, which FHIR has only from R5 on |
+| `NUMBER`, `NUMERIC`, `DECIMAL`, `FLOAT`, `REAL`, `DOUBLE` | `decimal`, even with a scale of 0 |
+| `DATE` | `dateTime` for Oracle, `date` for all other dialects |
+| `TIMESTAMP` | `dateTime` |
+| `UUID`, and `RAW` outside Oracle | `uuid` |
+| `BLOB`, `BINARY`, `VARBINARY`, `BYTEA`, and Oracle's `RAW` | `base64Binary` |
+| `TIMESTAMP WITH TIME ZONE`, `TIME`, `INTERVAL`, `JSON` and any other type, including MySQL's `UNSIGNED` integers | `string` |
+
+### Element texts
+
+Every generated column and Backbone Element child has a one-line `short` and an explicit FSH `^definition`. A column comment documents the column itself, including a Backbone Element wrapper. Its definition keeps line breaks. Without a comment, the text uses the SQL column and table names. Backbone Element children describe their own role. The root keeps the model's Title and Description.
 
 ## Notes
 
