@@ -1,5 +1,11 @@
 package fr.aphp.sashimi.parser
 
+import fr.aphp.sashimi.domain.sql.SourceDialect
+import fr.aphp.sashimi.domain.sql.SqlCheckConstraint
+import fr.aphp.sashimi.domain.sql.SqlColumn
+import fr.aphp.sashimi.domain.sql.SqlForeignKey
+import fr.aphp.sashimi.domain.sql.SqlTable
+import fr.aphp.sashimi.domain.sql.SqlUniqueKey
 import jakarta.enterprise.context.ApplicationScoped
 import org.jooq.Name
 import org.jooq.Parser
@@ -17,7 +23,7 @@ import org.slf4j.LoggerFactory
  * it describes — see `CONTEXT.md` and ticket #3 of wayfinder map #1.
  *
  * All traversal of jOOQ's QOM (`$tableElements()`, `$condition()`…) happens
- * here, once: [fr.aphp.sashimi.mapper.StructureDefinitionMapper] only ever
+ * here, once: [fr.aphp.sashimi.domain.mapping.StructureDefinitionMapper] only ever
  * works on this domain model afterwards.
  *
  * @param sql         SQL content to parse (one or more statements separated by `;`).

@@ -1,6 +1,6 @@
-package fr.aphp.sashimi.mapper
+package fr.aphp.sashimi.domain.mapping
 
-import fr.aphp.sashimi.parser.SqlForeignKey
+import fr.aphp.sashimi.domain.sql.SqlForeignKey
 import org.hl7.fhir.r4.model.ElementDefinition
 
 internal data class ElementText(

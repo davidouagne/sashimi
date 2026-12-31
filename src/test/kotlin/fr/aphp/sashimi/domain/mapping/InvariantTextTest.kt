@@ -1,4 +1,4 @@
-package fr.aphp.sashimi.mapper
+package fr.aphp.sashimi.domain.mapping
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test

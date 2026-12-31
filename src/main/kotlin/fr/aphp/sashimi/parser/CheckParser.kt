@@ -1,5 +1,9 @@
 package fr.aphp.sashimi.parser
 
+import fr.aphp.sashimi.domain.sql.CheckCondition
+import fr.aphp.sashimi.domain.sql.CheckOperand
+import fr.aphp.sashimi.domain.sql.ComparisonOperator
+import fr.aphp.sashimi.domain.sql.LogicalOperator
 import org.jooq.Condition
 import org.jooq.Field
 import org.jooq.Param

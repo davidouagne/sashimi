@@ -1,9 +1,9 @@
-package fr.aphp.sashimi.mapper
+package fr.aphp.sashimi.domain.mapping
 
 /**
  * Normalizes the raw text of a SQL CHECK condition (already rendered
- * dialect-faithfully by [fr.aphp.sashimi.parser.SqlTableParser], see
- * [fr.aphp.sashimi.parser.SqlCheckConstraint.conditionText]). The result
+ * dialect-faithfully by the DDL adapter, see
+ * [fr.aphp.sashimi.domain.sql.SqlCheckConstraint.conditionText]). The result
  * derives anonymous invariant keys and is the fallback description when the
  * CHECK source text is unavailable (ADR-0005).
  */

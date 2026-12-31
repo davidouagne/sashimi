@@ -1,9 +1,9 @@
-package fr.aphp.sashimi.parser
+package fr.aphp.sashimi.domain.sql
 
 /**
- * Domain model for the parser/mapper seam (see wayfinder map #1, ticket #3):
- * what [SqlTableParser] builds from the DDL, fully resolved — the mapper never
- * depends on `org.jooq.impl.QOM.*` again. Detailed vocabulary in `CONTEXT.md`
+ * SQL side of the domain model (see wayfinder map #1, ticket #3): what the DDL
+ * adapter builds from the DDL, fully resolved — the mapper never depends on
+ * `org.jooq.impl.QOM.*`. Detailed vocabulary in `CONTEXT.md`
  * (SQL Table, SQL Column, Not-Null-Forcing Column…).
  */
 data class SqlTable(

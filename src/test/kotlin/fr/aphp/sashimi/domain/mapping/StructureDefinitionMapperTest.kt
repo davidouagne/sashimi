@@ -1,10 +1,10 @@
-package fr.aphp.sashimi.mapper
+package fr.aphp.sashimi.domain.mapping
 
-import fr.aphp.sashimi.parser.SqlCheckConstraint
-import fr.aphp.sashimi.parser.SqlColumn
-import fr.aphp.sashimi.parser.SqlForeignKey
-import fr.aphp.sashimi.parser.SqlTable
-import fr.aphp.sashimi.parser.SqlUniqueKey
+import fr.aphp.sashimi.domain.sql.SqlCheckConstraint
+import fr.aphp.sashimi.domain.sql.SqlColumn
+import fr.aphp.sashimi.domain.sql.SqlForeignKey
+import fr.aphp.sashimi.domain.sql.SqlTable
+import fr.aphp.sashimi.domain.sql.SqlUniqueKey
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

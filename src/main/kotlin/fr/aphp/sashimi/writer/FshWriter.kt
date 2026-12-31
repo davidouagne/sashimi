@@ -1,12 +1,13 @@
 package fr.aphp.sashimi.writer
 
-import fr.aphp.sashimi.EXT_CHARACTERISTICS
+import fr.aphp.sashimi.domain.mapping.EXT_CHARACTERISTICS
 import jakarta.enterprise.context.ApplicationScoped
 import org.hl7.fhir.r4.model.*
 
 /**
  * Serializes a Logical [StructureDefinition] (kind=LOGICAL, derivation=SPECIALIZATION)
- * to FSH syntax (FHIR Shorthand) — the only form produced by [fr.aphp.sashimi.mapper.StructureDefinitionMapper].
+ * to FSH syntax (FHIR Shorthand),
+ * the only form produced by [fr.aphp.sashimi.domain.mapping.StructureDefinitionMapper].
  *
  * Supports:
  *  - Logical models
