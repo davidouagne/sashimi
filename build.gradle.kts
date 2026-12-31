@@ -42,6 +42,7 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("org.fhir:ucum:1.0.12")
     testImplementation("ca.uhn.hapi.fhir:hapi-fhir-caching-caffeine:$hapiVersion")
+    testImplementation("com.tngtech.archunit:archunit-junit6:1.5.1") // architecture rules (ADR-0007)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
