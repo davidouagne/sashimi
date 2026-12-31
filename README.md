@@ -51,11 +51,20 @@ between releases, a local build reports the last released version; released jars
 [Releases page](https://github.com/davidouagne/sashimi/releases))
 
 During parsing, `POSTGRES` folds unquoted identifiers to lowercase and
-`DEFAULT` to uppercase. `ORACLE` parses like `DEFAULT` and changes only
-the mapping of SQL `DATE` to FHIR `dateTime`, preserving the time of day.
-The other dialects map `DATE` to `date`. FSH element names still use
-camelCase (e.g. `BEGINN` becomes `beginn`). The fixtures under
-`src/test/resources/fixtures/` use `DEFAULT`.
+`DEFAULT` to uppercase. FSH element names still use camelCase
+(e.g. `BEGINN` becomes `beginn`). The fixtures under
+`src/test/resources/fixtures/` use `DEFAULT`, unless a `dialect.txt` names another.
+
+`ORACLE` parses like `DEFAULT`, but gives types their Oracle meaning:
+
+| Oracle type | Read as |
+|---|---|
+| `DATE` | FHIR `dateTime`, because it holds a time (`date` in the other dialects) |
+| `RAW(n)`, `LONG RAW` | `VARBINARY(n)`, `BLOB` |
+| `VARCHAR2(n BYTE)`, `VARCHAR2(n CHAR)` | the length `n`; the unit is a `Knowledge Loss` |
+| `FLOAT(n)`, `INTERVAL DAY(n) TO SECOND(m)` | the type; its precision is a `Knowledge Loss` |
+| `TIMESTAMP(n) WITH LOCAL TIME ZONE` | `TIMESTAMP(n) WITH TIME ZONE`; `LOCAL` is a `Knowledge Loss` |
+| `XMLTYPE`, `SDO_GEOMETRY`, `LONG`, `BFILE`, `ROWID`, object types and any other | FHIR `string`; the type is a `Knowledge Loss` |
 
 ### Arguments (`transcribe` subcommand)
 
@@ -120,8 +129,9 @@ In every dialect, a `CREATE TABLE` or an added constraint keeps only names, type
 
 - `DEFAULT` values, virtual column expressions, identity generation, MySQL inline comments
   and `KEY` shorthand for a primary key, `EXCLUDE` constraints, and columns taken from another
-  table with `LIKE` or `INHERITS` are each reported as a `Knowledge Loss` warning. The virtual or identity column itself is kept, and an identity
-  column stays mandatory. A virtual column declared without a type becomes text.
+  table with `LIKE` or `INHERITS` are each reported as a `Knowledge Loss` warning. The virtual
+  or identity column itself is kept, and an identity column stays mandatory. A virtual column
+  declared without a type becomes text.
 - Storage options, constraint states, `USING INDEX`, `ON DELETE`, inline indexes, everything
   after the column list (`TABLESPACE`, `PARTITION BY`, `LOB … STORE AS`…) and any clause
   Sashimi does not know are dropped. One warning per file lists their first keywords.

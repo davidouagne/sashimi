@@ -57,7 +57,7 @@ class SqlTableParser : DdlParser {
                     SQLDialect.DEFAULT
                 }
 
-        val script = DdlScript(sql, dialect)
+        val script = DdlScript(sql, dialect, isOracle)
         val parser = DSL.using(dialect).parser()
         val indexAttributes = mutableSetOf<String?>()
         var skipped = false
@@ -204,9 +204,10 @@ class SqlTableParser : DdlParser {
         val columns: List<SqlColumn> =
             fields.map { field ->
                 val columnName = table.qualifiedName.append(field.qualifiedName)
+                val typeName = field.dataType.typeName.uppercase()
                 SqlColumn(
                     name = field.name,
-                    sqlType = field.dataType.typeName.uppercase(),
+                    sqlType = if (dialect == SourceDialect.ORACLE) typeName.standardTypeName() else typeName,
                     length = field.dataType.length(),
                     precision = field.dataType.precision(),
                     scale = field.dataType.scale(),

@@ -338,7 +338,7 @@ class StructureDefinitionMapper {
             elements += createElement("$elementPath.precision", "integer", texts.precision, precision)
         }
 
-        if (column.scale > 0) {
+        if (column.scale != 0) {
             elements += createElement("$elementPath.scale", "integer", texts.scale, IntegerType(column.scale), min = 0)
         }
 

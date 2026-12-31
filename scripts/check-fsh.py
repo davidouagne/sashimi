@@ -52,7 +52,9 @@ def check_fixture(fixture, transcribe, sushi):
         output = project / "input/fsh"
         output.mkdir(parents=True)
         (project / "sushi-config.yaml").write_text(CONFIG, encoding="utf-8")
-        code, log = run(transcribe, "-i", fixture / "input.sql", "-o", output, "--stub-missing-targets")
+        dialect = fixture / "dialect.txt"
+        options = ["--dialect", dialect.read_text(encoding="utf-8").strip()] if dialect.exists() else []
+        code, log = run(transcribe, "-i", fixture / "input.sql", "-o", output, "--stub-missing-targets", *options)
         if code != 0:
             return Result(fixture.name, details=f"transcribe failed with exit code {code}\n{log}")
         # SUSHI accepts an empty project, so it would not notice.

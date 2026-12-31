@@ -20,6 +20,8 @@ import pathlib, sys
 source = pathlib.Path(sys.argv[sys.argv.index("-i") + 1]).read_text()
 output = pathlib.Path(sys.argv[sys.argv.index("-o") + 1])
 assert "--stub-missing-targets" in sys.argv
+if "ORACLE" in source:
+    assert sys.argv[sys.argv.index("--dialect") + 1] == "ORACLE"
 if "REJECTED" in source:
     sys.exit("SQL statement skipped")
 if "NOTHING" not in source:
@@ -75,6 +77,13 @@ class CheckFshTest(unittest.TestCase):
         self.assertIn("SUSHI v9.9.9", report)
         self.assertIn("one", report)
         self.assertIn("two", report)
+
+    def test_a_fixture_can_name_its_dialect(self):
+        (self.fixtures / "typed").mkdir()
+        (self.fixtures / "typed" / "input.sql").write_text("ORACLE")
+        self.assertFalse(self.check()[0])
+        (self.fixtures / "typed" / "dialect.txt").write_text("ORACLE\n")
+        self.assertTrue(self.check()[0])
 
     def test_one_error_fails_and_is_reported_with_its_location(self):
         passed, report = self.check(broken="BAD", fine="fine")
