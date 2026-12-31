@@ -4,7 +4,7 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 
 ## Product scope
 
-- **Data Knowledge**: what a DDL says about the stored data: schemas, tables, columns with their types and nullability, comments, relations and constraints. It is the only thing Sashimi transcribes.
+- **Data Knowledge**: what a DDL says about the stored data: schemas, tables, columns with their types and nullability, comments, relations and constraints, and the objects that derive or generate its values, such as views, sequences and triggers. It is the only thing Sashimi transcribes.
   _Avoid_: metadata, schema information
 - **Physical Detail**: what a DDL says about storage or operations rather than about the data: tablespaces, storage parameters, logging, partitions, non-unique indexes, constraint states, grants. Sashimi discards it without treating it as a loss.
   _Avoid_: IT information, physical clause

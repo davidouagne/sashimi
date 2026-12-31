@@ -3,7 +3,8 @@ package fr.aphp.sashimi.adapter.jooq
 import org.jooq.SQLDialect
 
 /**
- * Splits scripts outside quoted values and comments and identifies targets for diagnostics.
+ * Splits scripts outside quoted values and comments, keeps the statements that carry Data Knowledge
+ * (ADR-0008) and identifies targets for diagnostics.
  * Blank physical clauses in place so jOOQ offsets still refer to the original input.
  */
 internal class DdlScript(
@@ -29,8 +30,22 @@ internal class DdlScript(
         fun sourceOffset(position: Int): Int = offset + (position - (alterPrefixDelta ?: 0)).coerceAtLeast(0)
     }
 
+    /** Data Knowledge that no kept statement carries, and where it was. */
+    data class Loss(
+        val offset: Int,
+        val kind: StatementKind.Lost,
+    )
+
     val statements = mutableListOf<Statement>()
+    val losses = mutableListOf<Loss>()
+
+    /** Labels of the statements dropped because they carry no Data Knowledge. */
+    val discarded = sortedSetOf<String>()
+
+    /** Offsets of the dropped statements that may have taken a table with them. */
+    val suspects = mutableListOf<Int>()
     val ignored = sortedSetOf<String>()
+    private var insideBlock = false
     private val source = StringBuilder(originalSql)
     private val tokens = mutableListOf<MatchResult>()
 
@@ -41,23 +56,76 @@ internal class DdlScript(
                 SQLDialect.DEFAULT -> oracleToken
                 else -> standardToken
             }
-        for (match in token.findAll(originalSql)) {
+        var next = token.find(originalSql)
+        while (next != null) {
+            val match = next
+            next = match.next()
             when {
-                match.groups["separator"] != null -> cleanStatement()
+                match.groups["separator"] != null -> {
+                    endStatement()
+                    if (match.value != ";") insideBlock = false
+                }
+
+                // MySQL's pattern has no such group.
+                dialect != SQLDialect.MYSQL && match.groups["copy"] != null -> {
+                    endStatement()
+                    insideBlock = false
+                    discarded.add("COPY")
+                }
+
+                dialect == SQLDialect.DEFAULT && tokens.endsBeforeMessage(match, originalSql) -> {
+                    endStatement()
+                    val lineEnd = originalSql.indexOf('\n', match.range.first)
+                    next = if (lineEnd < 0) null else token.find(originalSql, lineEnd)
+                }
+
                 match.groups["comment"] == null -> {
                     if (dialect == SQLDialect.MYSQL) source.normalizeMySqlEscapes(match)
                     tokens.add(match)
                 }
             }
         }
-        cleanStatement()
+        endStatement()
+    }
+
+    /** Sorts the scanned tokens, which may hold several statements when some have no terminator. */
+    private fun endStatement() {
+        while (tokens.isNotEmpty()) {
+            val remainder = tokens.subList(tokens.nextStatement(originalSql) ?: tokens.size, tokens.size)
+            val following = remainder.toList()
+            remainder.clear()
+            val kind = tokens.statementKind()
+            if (kind == StatementKind.Kept) {
+                insideBlock = false
+                cleanStatement()
+            } else {
+                drop(tokens, kind)
+            }
+            tokens.clear()
+            tokens.addAll(following)
+        }
+    }
+
+    private fun drop(
+        statement: List<MatchResult>,
+        kind: StatementKind,
+    ) {
+        // The semicolons of a PL/SQL body split it into fragments that belong to the unit already reported.
+        if (insideBlock && !statement.endsBlock()) return
+        insideBlock = statement.opensBlock()
+        val start = statement.first().range.first
+        if (!insideBlock && statement.hidesTable()) suspects.add(start)
+        when (kind) {
+            is StatementKind.Discarded -> discarded.add(kind.label)
+            is StatementKind.Lost -> losses.add(Loss(start, kind))
+            StatementKind.Covered, StatementKind.Kept -> Unit
+        }
     }
 
     private fun cleanStatement() {
-        if (tokens.isEmpty()) return
         val start = tokens.first().range.first
         val end = tokens.last().range.last + 1
-        if (word(0) == "CREATE" && word(1) in createKinds) removeClauses()
+        if (word(0) == "CREATE") removeClauses()
         val alterTable = word(0) == "ALTER" && word(1) == "TABLE"
         val createTableStart = tokens.createTableStart()
         val table = targetTable(createTableStart)
@@ -89,6 +157,7 @@ internal class DdlScript(
             // PostgreSQL's optional descendant marker: ALTER TABLE [ONLY] name [*].
             val actionsStart = if (word(table.end) == "*") table.end + 1 else table.end
             val actions = tokens.subList(actionsStart, tokens.size)
+            val firstAction = actions.take(1).ifEmpty { null }
             actions.retainConstraints(source)
             if (actions.isNotEmpty()) {
                 val bodyStart = actions.first().range.first
@@ -100,11 +169,12 @@ internal class DdlScript(
                 val text = prefix + source.substring(bodyStart, bodyEnd) + ")"
                 val delta = prefix.length - (bodyStart - start)
                 addStatement(text, actions, alterPrefixDelta = delta)
+            } else {
+                firstAction?.discardedAction()?.let { discarded.add(it.label) }
             }
         } else if (!alterTable) {
             addStatement(source.substring(start, end), tokens)
         }
-        tokens.clear()
     }
 
     private data class TargetTable(
@@ -119,20 +189,14 @@ internal class DdlScript(
                 createTableStart != null -> createTableStart
                 columnComment || word(2) == "TABLE" -> TARGET_AFTER_THREE_KEYWORDS
                 word(1) == "TABLE" -> 2
-                word(1) in indexKinds -> tokens.indexOfFirst { it.value.equals("ON", ignoreCase = true) } + 1
+                tokens.createsUniqueIndex() -> tokens.indexOfFirst { it.value.equals("ON", ignoreCase = true) } + 1
                 else -> 0
             }
         val name = if (word(start - 1) == "TABLE") tokens.skipTableModifiers(start, word(0) == "ALTER") else start
-        if (start == 0 || !isName(name)) return null
-        val end = nameEnd(name)
+        if (start == 0 || !tokens.isName(name)) return null
+        val end = tokens.nameEnd(name)
         val parts = tokens.subList(name, end).joinToString("") { it.value }
         return TargetTable(if (columnComment) parts.substringBeforeLast('.') else parts, end)
-    }
-
-    private fun nameEnd(start: Int): Int {
-        var end = start + 1
-        while (word(end) == "." && isName(end + 1)) end += 2
-        return end
     }
 
     private fun removeClauses(initialDepth: Int = 0) {
@@ -171,8 +235,8 @@ internal class DdlScript(
         return when {
             depth > 1 || followsNamePrefix(i) -> null
             depth == 0 && keyword in logging -> Clause(keyword, i + 1)
-            depth == 0 && keyword == "TABLESPACE" && isName(i + 1) -> Clause(keyword, nameEnd(i + 1))
-            word(1) in indexKinds -> null
+            depth == 0 && keyword == "TABLESPACE" && tokens.isName(i + 1) -> Clause(keyword, tokens.nameEnd(i + 1))
+            tokens.createsUniqueIndex() -> null
             keyword == "USING" && word(i + 1) == "INDEX" -> Clause("USING INDEX", indexSpecEnd(i + 2))
             keyword in states && depth == 1 -> Clause(keyword, i + 1)
             else -> null
@@ -193,8 +257,6 @@ internal class DdlScript(
         return index
     }
 
-    private fun isName(index: Int): Boolean = tokens.getOrNull(index)?.value?.matches(identifier) == true
-
     private fun erase(
         start: Int,
         end: Int,
@@ -205,13 +267,10 @@ internal class DdlScript(
     }
 
     private companion object {
-        val indexKinds = setOf("INDEX", "UNIQUE")
-        val createKinds = indexKinds + setOf("TABLE", "TEMPORARY", "GLOBAL")
         val namePrefixes = setOf("(", ",", ".", "CONSTRAINT", "DEFAULT", "TABLE", "ON", "REFERENCES")
         val states = setOf("ENABLE", "DISABLE", "VALIDATE", "NOVALIDATE", "RELY", "NORELY")
         val indexBoundaries = states + constraintStarts + setOf(",", ")", "CONSTRAINT", "REFERENCES", "NOT", "NULL")
         val logging = setOf("LOGGING", "NOLOGGING")
-        val identifier = Regex("""[\p{L}_$#][\p{L}\d_$#]*|"(?:""|[^"])*+"|`[^`]*`""")
 
         // Oracle's alternative quoting allows apostrophes inside paired or custom delimiters.
         const val ORACLE_QUOTE =
@@ -221,60 +280,35 @@ internal class DdlScript(
         const val DOLLAR_QUOTE = """(?<tag>\$(?:[a-zA-Z_]\w*)?\$)[\s\S]*?\k<tag>"""
 
         // Backslash escapes and hash comments are specific to MySQL.
-        const val COMMENTS = """--[^\r\n]*|/\*[\s\S]*?\*/"""
+        // A byte order mark or a no-break space around statements is blank too.
+        const val COMMENTS = """--[^\r\n]*|/\*[\s\S]*?\*/|[\uFEFF\u00A0]+"""
         const val MYSQL_STRING = """'(?:\\[\s\S]|''|[^'\\])*+'|"(?:\\[\s\S]|""|[^"\\])*+""""
         val tail = identifier.pattern + """|\d+|\S"""
-        val standard = """(?<comment>$COMMENTS)|$ORACLE_QUOTE|'(?:''|[^'])*+'|$DOLLAR_QUOTE|$tail"""
+
+        // pg_dump writes psql commands on their own lines, and table rows up to a line holding only \.
+        const val PSQL_COMMAND = """(?m:^\\[^\r\n]*)"""
+        const val COPY_ROWS = """(?<copy>(?im:^COPY\s[^;]*\sFROM\s+stdin\b[^;]*;)[\s\S]*?(?m:^\\\.\h*$))"""
+
+        // PostgreSQL strings with backslash escapes.
+        const val ESCAPE_STRING = """[eE]'(?:\\[\s\S]|''|[^'\\])*+'"""
+        const val OUTSIDE_STATEMENTS = """(?<comment>$COMMENTS|$PSQL_COMMAND)|$COPY_ROWS"""
+        val standard = """$OUTSIDE_STATEMENTS|$ORACLE_QUOTE|$ESCAPE_STRING|'(?:''|[^'])*+'|$DOLLAR_QUOTE|$tail"""
         val standardToken = Regex("""(?<separator>;)|$standard""")
         val oracleToken = Regex("""(?m)(?<separator>;|^\h*/\h*$)|$standard""")
         val mysqlToken = Regex("""(?<separator>;)|(?<comment>$COMMENTS|#[^\r\n]*)|$MYSQL_STRING|$tail""")
     }
 }
 
-private fun List<MatchResult>.word(index: Int): String? = getOrNull(index)?.value?.uppercase()
-
 private fun List<MatchResult>.createKind(): DdlScript.CreateKind? =
     when {
         createTableStart() != null -> DdlScript.CreateKind.TABLE
-        word(0) == "CREATE" && (word(1) == "INDEX" || word(1) == "UNIQUE" && word(2) == "INDEX") ->
-            DdlScript.CreateKind.INDEX
+        createsUniqueIndex() -> DdlScript.CreateKind.INDEX
         else -> null
     }
 
 internal const val TARGET_AFTER_THREE_KEYWORDS = 3
 
 private val constraintStarts = setOf("PRIMARY", "UNIQUE", "FOREIGN", "CHECK")
-private val tableModifiers = setOf("GLOBAL", "LOCAL", "PRIVATE", "TEMPORARY", "TEMP", "UNLOGGED")
-
-// Index that is never a token, so isName() rejects it.
-private const val NO_TARGET = -1
-
-private fun List<MatchResult>.skipTableModifiers(
-    start: Int,
-    inAlter: Boolean,
-): Int {
-    var index = start
-    if (getOrNull(index)?.value.equals("IF", ignoreCase = true)) {
-        index++
-        val notExists = getOrNull(index)?.value.equals("NOT", ignoreCase = true)
-        if (notExists) index++
-        if (!getOrNull(index)?.value.equals("EXISTS", ignoreCase = true)) return start
-        index++
-        // IF NOT EXISTS is a CREATE condition: an ALTER carrying it is not valid SQL and has no target.
-        if (notExists && inAlter) index = NO_TARGET
-    }
-    if (getOrNull(index)?.value.equals("ONLY", ignoreCase = true)) index++
-    return index
-}
-
-/** Index of the table name in `CREATE [OR REPLACE] [modifiers] TABLE name`, or null for any other statement. */
-private fun List<MatchResult>.createTableStart(): Int? {
-    if (word(0) != "CREATE") return null
-    var index = 1
-    if (word(index) == "OR" && word(index + 1) == "REPLACE") index += 2
-    while (word(index) in tableModifiers) index++
-    return if (word(index) == "TABLE") index + 1 else null
-}
 
 private fun StringBuilder.blankRange(range: IntRange) {
     for (offset in range) {

@@ -87,8 +87,8 @@ Sashimi skips ambiguous ALTERs and comments and keeps ambiguous references
 as written without generating a stub.
 Foreign keys can reference tables outside the file. A missing or premature
 target or a second primary key triggers a warning without changing the exit
-code. Other ALTER actions are ignored without a diagnostic and do not
-affect the exit code.
+code. Other ALTER TABLE actions do not affect the exit code. Those that change
+columns or remove constraints are ignored without a diagnostic.
 
 CHECK invariants preserve the original condition in their description.
 Sashimi emits a FHIRPath expression with `Severity: #error` when the entire
@@ -98,12 +98,29 @@ also makes the column mandatory. Other checks remain documentation with
 `Severity: #warning` and no expression. The INFO summary counts translations.
 DEBUG logs explain each exclusion. See [the translation rules](docs/adr/0006-translate-check-invariants.md).
 
+In every dialect, Sashimi reads only the statements that describe the stored data:
+`CREATE TABLE`, constraints added by `ALTER TABLE`, `COMMENT ON` a table or column,
+and `CREATE UNIQUE INDEX` (checked, but not transcribed yet). It drops the others:
+
+- Views, sequences, triggers, user-defined types and `CREATE TABLE … AS SELECT` hold
+  knowledge that a Logical Model cannot carry. So do comments on schemas, indexes and
+  constraints. Each one is reported as a `Knowledge Loss` warning with its line and column.
+- Grants, plain indexes, functions, session settings, data and the like are listed
+  once per file in an INFO message.
+
+Neither changes the exit code.
+
+A statement ends at its `;`, or where the next one starts, so exports without
+terminators and `SET` or `PROMPT` lines are accepted. If a dropped statement seems
+to contain a `CREATE TABLE`, usually because of an unbalanced quote, a warning gives
+its location.
+
 For all dialects, Sashimi ignores Oracle constraint states (`ENABLE`, `DISABLE`,
 `VALIDATE`, `NOVALIDATE`, `RELY`, `NORELY`), `TABLESPACE <name>`, `LOGGING`
 and `NOLOGGING`. In constraints, the entire `USING INDEX` specification is
 ignored, including index names, storage options and nested index definitions.
 
-If parsing a `CREATE TABLE` or `CREATE [UNIQUE] INDEX` fails, Sashimi retries
+If parsing a `CREATE TABLE` or `CREATE UNIQUE INDEX` fails, Sashimi retries
 once without **everything after the column list**. This can discard storage
 options (`STORAGE`, `PCTFREE`, `SEGMENT CREATION`), compression, caching,
 parallelism, LOB storage and partitioning, as well as other trailing syntax.
@@ -115,7 +132,7 @@ Sashimi reports the original error.
 With `ORACLE` or `DEFAULT`, a line containing only `/` also ends a statement
 outside comments and quoted values, as in SQL*Plus exports.
 
-When a statement fails to parse, Sashimi logs its location and the parser error,
+When one of the statements it reads fails to parse, Sashimi logs its location and the parser error,
 skips that statement and continues. It writes the tables it could transcribe
 and exits with code 1 if it skipped any statement.
 
