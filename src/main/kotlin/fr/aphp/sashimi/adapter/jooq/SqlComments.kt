@@ -17,6 +17,7 @@ internal class SqlComments {
     private data class Entry(
         val target: Target,
         val spelling: String,
+        val offset: Int,
         val text: String?,
     )
 
@@ -25,12 +26,13 @@ internal class SqlComments {
     private val tables = mutableSetOf<Name>()
 
     /**
-     * Records [query]; [spelling] is the target as written, used only in warnings.
+     * Records [query]; [spelling] is the target as written and [offset] its statement's, both used only in warnings.
      * When [isConstraint], the column that [query] names is a constraint.
      */
     fun add(
         query: QOM.CommentOn,
         spelling: String?,
+        offset: Int,
         isConstraint: Boolean = false,
     ) {
         val columnKind = if (isConstraint) CommentKind.CONSTRAINT else CommentKind.COLUMN
@@ -41,7 +43,7 @@ internal class SqlComments {
                 QOM.CommentObjectType.COLUMN -> query.`$field`()?.let { Target(it.qualifiedName, columnKind) }
                 else -> null
             } ?: return
-        entries.add(Entry(target, spelling ?: target.name.toString(), query.`$comment`().comment))
+        entries.add(Entry(target, spelling ?: target.name.toString(), offset, query.`$comment`().comment))
     }
 
     /** Points each comment at the declared table its name resolves to, and drops comments on ambiguous names. */
@@ -56,7 +58,7 @@ internal class SqlComments {
     /** Null when the table name is ambiguous: that was already reported, so no orphan comment is reported too. */
     private fun Entry.resolvedBy(definitions: TableDefinitions): Entry? {
         val table = target.table ?: return this
-        return when (val resolution = definitions.resolve(table)) {
+        return when (val resolution = definitions.resolve(table, offset.takeUnless { text.isNullOrBlank() })) {
             is TableResolution.Ambiguous -> {
                 null
             }
@@ -97,7 +99,7 @@ internal class SqlComments {
 
     fun warnUnused(
         skippedTables: Set<Name>,
-        warn: (String) -> Unit,
+        lose: (offset: Int, message: String) -> Unit,
     ) {
         for (entry in entries) {
             val target = entry.target
@@ -105,10 +107,10 @@ internal class SqlComments {
             if (first === entry || entry.text.isNullOrBlank() || target.table in skippedTables) continue
             val label = "COMMENT ON ${target.kind.name} ${entry.spelling}"
             if (first != null) {
-                warn("duplicate $label: ignored")
+                lose(entry.offset, "duplicate $label: ignored")
             } else {
                 val missing = if (target.table in tables) target.kind.name.lowercase() else "table"
-                warn("$label matches no $missing: ignored")
+                lose(entry.offset, "$label matches no $missing: ignored")
             }
         }
     }

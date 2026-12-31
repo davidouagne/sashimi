@@ -13,7 +13,7 @@ internal sealed interface StatementKind {
         val label: String,
     ) : StatementKind
 
-    /** Carries Data Knowledge that Sashimi cannot transcribe. [table] names the table it creates, if any. */
+    /** Carries Data Knowledge that Sashimi cannot transcribe. [table] names the table or view it creates, if any. */
     data class Lost(
         val message: String,
         val table: String? = null,
@@ -62,9 +62,6 @@ private val objects = knowledgeObjects + otherObjects
 /** Objects that are not reported themselves, although a comment on them is Data Knowledge. */
 private val commentedObjects = setOf("SCHEMA", "INDEX", "CONSTRAINT")
 
-/** Actions of ALTER TABLE that change its Data Knowledge. Only added constraints are read so far. */
-private val knowledgeActions = setOf("ADD", "ALTER", "CHANGE", "DROP", "MODIFY", "RENAME")
-
 private val mysqlModifiers = setOf("IGNORE", "ONLINE", "OFFLINE")
 internal val plainWord = Regex("[A-Za-z][A-Za-z0-9_]*")
 
@@ -73,12 +70,9 @@ internal fun List<MatchResult>.statementKind(): StatementKind =
         "CREATE" -> createKeywords()
         "COMMENT" -> commentKeywords()
         "ALTER" -> alterKeywords()
+        "RENAME" -> if (word(1) == "TABLE") lost("RENAME TABLE", 2) else lost("RENAME", 1)
         else -> discarded(word(0))
     }
-
-/** The label of an ALTER TABLE without any added constraint, or null if it drops Data Knowledge. */
-internal fun List<MatchResult>.discardedAction(): StatementKind.Discarded? =
-    if (word(0) in knowledgeActions) null else discarded("ALTER TABLE", word(0))
 
 private fun List<MatchResult>.alterKeywords(): StatementKind =
     when {
@@ -111,7 +105,9 @@ private fun List<MatchResult>.createdObject(): StatementKind {
     return when {
         kind == "SCHEMA" -> StatementKind.Covered
         kind !in knowledgeObjects || isPhysical -> discarded("CREATE", kind)
-        word(index - 1) == "MATERIALIZED" -> lost("MATERIALIZED $kind", index + 1)
+        word(index - 1) == "MATERIALIZED" -> lost("MATERIALIZED $kind", index + 1).copy(table = nameAt(index + 1))
+        // The comments on a view, and on its columns, name it like a table.
+        kind == "VIEW" -> lost(kind, index + 1).copy(table = nameAt(index + 1))
         else -> lost("$kind", index + 1)
     }
 }
@@ -142,7 +138,7 @@ private fun List<MatchResult>.commentKeywords(): StatementKind {
     }
 }
 
-private const val UNNAMED = "without a readable name"
+internal const val UNNAMED = "without a readable name"
 
 private fun List<MatchResult>.lost(
     label: String,
@@ -156,7 +152,7 @@ private fun List<MatchResult>.nameAt(start: Int): String? {
 }
 
 /** Labels a statement with its [keywords], leaving out anything that could be data. */
-private fun discarded(vararg keywords: String?): StatementKind.Discarded {
+internal fun discarded(vararg keywords: String?): StatementKind.Discarded {
     val label = keywords.filterNotNull().filter { it.split(' ').all(plainWord::matches) }.joinToString(" ")
     return StatementKind.Discarded(label.ifEmpty { "other" })
 }

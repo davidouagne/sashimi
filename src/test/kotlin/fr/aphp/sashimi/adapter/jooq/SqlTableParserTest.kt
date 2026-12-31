@@ -54,10 +54,10 @@ class SqlTableParserTest {
         }
 
     @Test
-    fun `attribute warnings never print a trailing literal`() {
+    fun `attribute labels never print a trailing literal`() {
         val sql = "CREATE TABLE T (A INT) 'secret';"
-        val warnings = logMessages(Level.WARNING) { assertEquals(1, parser.parse(sql).size) }
-        assertEquals(listOf("Ignored Physical Details: unknown"), warnings)
+        val details = logMessages(Level.INFO) { assertEquals(1, parser.parse(sql).size) }
+        assertEquals(listOf("Ignored Physical Details: unknown"), details)
     }
 
     @Test
@@ -169,9 +169,9 @@ class SqlTableParserTest {
             }
         assertEquals(
             listOf(
-                "duplicate COMMENT ON TABLE T: ignored",
-                "duplicate COMMENT ON COLUMN T.ende: ignored",
-                "duplicate COMMENT ON COLUMN T.ende: ignored",
+                "Knowledge Loss at [3:1]: duplicate COMMENT ON TABLE T: ignored",
+                "Knowledge Loss at [5:1]: duplicate COMMENT ON COLUMN T.ende: ignored",
+                "Knowledge Loss at [6:1]: duplicate COMMENT ON COLUMN T.ende: ignored",
             ),
             warnings,
         )

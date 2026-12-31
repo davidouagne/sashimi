@@ -24,11 +24,12 @@ internal class DdlScript(
         val checkSources: List<CheckSource> = emptyList(),
         private val prefixDelta: Int = 0,
         val commentTarget: String? = null,
+        val keyOffsets: Map<String, List<Int>> = emptyMap(),
     ) {
         fun sourceOffset(position: Int): Int = offset + (position - prefixDelta).coerceAtLeast(0)
     }
 
-    /** Data Knowledge that Sashimi drops, and where it was. [table] names the table lost with it, if any. */
+    /** Data Knowledge that Sashimi drops, and where it was. [table] names the table or view lost with it, if any. */
     data class Loss(
         val offset: Int,
         val message: String,
@@ -38,14 +39,18 @@ internal class DdlScript(
     val statements = mutableListOf<Statement>()
     val losses = mutableListOf<Loss>()
 
-    /** Labels of the statements dropped because they carry no Data Knowledge. */
-    val discarded = sortedSetOf<String>()
+    fun lose(
+        offset: Int,
+        message: String,
+    ) {
+        losses.add(Loss(offset, message))
+    }
+
+    /** Kinds of the statements, clauses and ALTER TABLE actions dropped because they carry no Data Knowledge. */
+    val physicalDetails = sortedSetOf<String>()
 
     /** Offsets of the dropped statements that may have taken a table with them. */
     val suspects = mutableListOf<Int>()
-
-    /** First keywords of the clauses dropped from the kept statements. */
-    val ignored = sortedSetOf<String>()
     private var insideBlock = false
     private val source = StringBuilder(originalSql)
     private val tokens = mutableListOf<MatchResult>()
@@ -71,7 +76,7 @@ internal class DdlScript(
                 dialect != SQLDialect.MYSQL && match.groups["copy"] != null -> {
                     endStatement()
                     insideBlock = false
-                    discarded.add("COPY")
+                    physicalDetails.add("COPY")
                 }
 
                 dialect == SQLDialect.DEFAULT && tokens.endsBeforeMessage(match, originalSql) -> {
@@ -117,7 +122,7 @@ internal class DdlScript(
         val start = statement.first().range.first
         if (!insideBlock && statement.hidesTable()) suspects.add(start)
         when (kind) {
-            is StatementKind.Discarded -> discarded.add(kind.label)
+            is StatementKind.Discarded -> physicalDetails.add(kind.label)
             is StatementKind.Lost -> losses.add(Loss(start, kind.message, kind.table))
             StatementKind.Covered, StatementKind.Kept -> Unit
         }
@@ -126,7 +131,7 @@ internal class DdlScript(
     private fun cleanStatement() {
         val table = targetTable(tokens.createTableStart())
         when {
-            word(0) == "ALTER" && word(1) == "TABLE" -> if (table != null) cleanAlterTable(table)
+            word(0) == "ALTER" && word(1) == "TABLE" -> cleanAlterTable(table)
             tokens.createTableStart() != null -> cleanCreateTable(table)
             tokens.createsUniqueIndex() -> cleanUniqueIndex(table)
             word(2) == "CONSTRAINT" -> cleanComment(table, Role.CONSTRAINT_COMMENT)
@@ -142,7 +147,7 @@ internal class DdlScript(
         var end = tokens.last().range.last + 1
         // Without a column list, jOOQ gets the statement as it is.
         if (table != null && closing != null) {
-            val elements = TableElements(table.name, isOracle, source, ignored, losses)
+            val elements = TableElements(table.name, isOracle, source, physicalDetails, losses)
             kept = elements.retainColumnList(tokens.subList(opening + 1, closing))
             elements.dropAttributes(tokens.subList(closing + 1, tokens.size))
             end = tokens[closing].range.last + 1
@@ -150,6 +155,7 @@ internal class DdlScript(
         // jOOQ keeps no source positions, so CHECK conditions are read from the scanned tokens.
         // This may change the source, so it comes before the statement's text is taken from it.
         val checks = kept.captureChecks(originalSql, source, isReadableCheck)
+        val columnList = if (closing != null) kept else emptyList()
         statements.add(
             Statement(
                 role = Role.TABLE,
@@ -157,19 +163,31 @@ internal class DdlScript(
                 offset = start,
                 table = table?.name,
                 checkSources = checks,
+                keyOffsets = columnList.keyOffsets(),
             ),
         )
     }
 
-    private fun cleanAlterTable(table: TargetTable) {
-        // PostgreSQL's optional descendant marker: ALTER TABLE [ONLY] name [*].
-        val actions = tokens.drop(if (word(table.end) == "*") table.end + 1 else table.end)
-        val additions = actions.constraintAdditions()
-        if (additions.isEmpty()) {
-            actions.ifEmpty { null }?.discardedAction()?.let { discarded.add(it.label) }
+    private fun cleanAlterTable(table: TargetTable?) {
+        if (table == null) {
+            lose(tokens.first().range.first, "ALTER TABLE $UNNAMED is not transcribed")
             return
         }
-        val kept = TableElements(table.name, isOracle, source, ignored, losses).retainConstraints(actions, additions)
+        // PostgreSQL's optional descendant marker: ALTER TABLE [ONLY] name [*].
+        val body = tokens.drop(if (word(table.end) == "*") table.end + 1 else table.end)
+        val actions = body.alterActions()
+        for (action in actions.filter { it.constraint == null }) {
+            val label = action.physicalLabel
+            if (label != null) {
+                physicalDetails.add(label)
+            } else {
+                lose(action.offset, "ALTER TABLE ${table.name} ${action.description} is not transcribed")
+            }
+        }
+        val additions = actions.mapNotNull { it.constraint }
+        if (additions.isEmpty()) return
+        val elements = TableElements(table.name, isOracle, source, physicalDetails, losses)
+        val kept = elements.retainConstraints(body, additions)
         val checks = kept.captureChecks(originalSql, source, isReadableCheck)
         val start = tokens.first().range.first
         val bodyStart = kept.first().range.first
@@ -183,6 +201,7 @@ internal class DdlScript(
                 offset = start,
                 table = table.name,
                 checkSources = checks,
+                keyOffsets = kept.keyOffsets(),
                 prefixDelta = prefix.length - (bodyStart - start),
             ),
         )
@@ -198,8 +217,8 @@ internal class DdlScript(
         val keys = tokens.subList(opening + 1, closing)
         val attributes = tokens.drop(closing + 1)
         val where = attributes.topLevel(0).firstOrNull { attributes.word(it) == "WHERE" }
-        ignored.addAll(tokens.subList(table.end, opening).clauseLabels())
-        ignored.addAll(attributes.take(where ?: attributes.size).clauseLabels())
+        physicalDetails.addAll(tokens.subList(table.end, opening).clauseLabels())
+        physicalDetails.addAll(attributes.take(where ?: attributes.size).clauseLabels())
         val name = tokens.indexName()?.let { "CONSTRAINT $it " }.orEmpty()
         val prefix = "CREATE TABLE ${table.name} (x INT, $name"
         val statement = Statement(Role.UNIQUE_INDEX, prefix, start, table.name)

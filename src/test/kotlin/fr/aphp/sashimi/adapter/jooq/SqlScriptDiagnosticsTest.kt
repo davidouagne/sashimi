@@ -10,7 +10,7 @@ class SqlScriptDiagnosticsTest {
     private val parser = SqlTableParser()
 
     @Test
-    fun `one warning lists only distinct physical clauses across statements`() {
+    fun `one INFO line lists only distinct physical clauses across statements`() {
         val parser = parser
         val clean =
             """
@@ -25,13 +25,13 @@ class SqlScriptDiagnosticsTest {
             CREATE UNIQUE INDEX IX2 ON A(id) TABLESPACE "DATA" LOGGING;
             CREATE TABLE B (id INT) LOGGING;
             """.trimIndent()
-        val warnings = logMessages(Level.WARNING) { assertEquals(3, parser.parse(clean + exported).size) }
+        val details = logMessages(Level.INFO) { assertEquals(3, parser.parse(clean + exported).size) }
         assertEquals(
             listOf(
                 "Ignored Physical Details: DISABLE, LOGGING, NOLOGGING, NOVALIDATE, " +
                     "RELY, TABLESPACE, USING INDEX",
             ),
-            warnings,
+            details,
         )
         val noWarnings =
             logMessages(Level.WARNING) {
@@ -74,12 +74,12 @@ class SqlScriptDiagnosticsTest {
     @Test
     fun `USING INDEX does not consume an unquoted constraint state as a name`() {
         val sql = "CREATE TABLE T (id INT, PRIMARY KEY (id) USING INDEX ENABLE);"
-        val warnings =
-            logMessages(Level.WARNING) {
+        val details =
+            logMessages(Level.INFO) {
                 val table = parser.parse(sql).single()
                 assertEquals(setOf("ID"), table.primaryKeyColumns)
             }
-        assertEquals(listOf("Ignored Physical Details: ENABLE, USING INDEX"), warnings)
+        assertEquals(listOf("Ignored Physical Details: ENABLE, USING INDEX"), details)
     }
 
     @Test
@@ -87,18 +87,18 @@ class SqlScriptDiagnosticsTest {
         val parser = parser
         val prefix = "CREATE TABLE T (id INT, PRIMARY KEY (id) USING INDEX"
         for (option in listOf("""TABLESPACE "DATA"""", "MAXTRANS 255")) {
-            val warnings = logMessages(Level.WARNING) { assertEquals(1, parser.parse("$prefix $option);").size) }
-            assertEquals(listOf("Ignored Physical Details: USING INDEX"), warnings)
+            val details = logMessages(Level.INFO) { assertEquals(1, parser.parse("$prefix $option);").size) }
+            assertEquals(listOf("Ignored Physical Details: USING INDEX"), details)
         }
-        val quoted = logMessages(Level.WARNING) { assertEquals(1, parser.parse("""$prefix "ENABLE");""").size) }
+        val quoted = logMessages(Level.INFO) { assertEquals(1, parser.parse("""$prefix "ENABLE");""").size) }
         assertEquals(listOf("Ignored Physical Details: USING INDEX"), quoted)
     }
 
     @Test
     fun `a MySQL inline index name is not a constraint state`() {
         val sql = "CREATE TABLE T (id INT, INDEX enable (id));"
-        val warnings = logMessages(Level.WARNING) { parser.parse(sql, "MYSQL") }
-        assertEquals(listOf("Ignored Physical Details: INDEX"), warnings)
+        val details = logMessages(Level.INFO) { parser.parse(sql, "MYSQL") }
+        assertEquals(listOf("Ignored Physical Details: INDEX"), details)
     }
 
     @Test
@@ -142,11 +142,11 @@ class SqlScriptDiagnosticsTest {
             }
         assertEquals(
             listOf(
-                "Table 'T': FOREIGN KEY skipped: unknown column X",
-                "Table 'U': FOREIGN KEY FK_U skipped: unknown column NOPE",
-                "Table 'V': FOREIGN KEY skipped: unknown column Z",
-                "Table 'W': PRIMARY KEY skipped: unknown column Q",
-                "Table 'W': UNIQUE skipped: unknown column R",
+                "Knowledge Loss at [1:24]: Table 'T': FOREIGN KEY skipped: unknown column X",
+                "Knowledge Loss at [3:19]: Table 'U': FOREIGN KEY FK_U skipped: unknown column NOPE",
+                "Knowledge Loss at [4:24]: Table 'V': FOREIGN KEY skipped: unknown column Z",
+                "Knowledge Loss at [5:24]: Table 'W': PRIMARY KEY skipped: unknown column Q",
+                "Knowledge Loss at [5:41]: Table 'W': UNIQUE skipped: unknown column R",
             ),
             warnings,
         )
@@ -171,10 +171,10 @@ class SqlScriptDiagnosticsTest {
             }
         assertEquals(
             listOf(
-                "Table 'U': PRIMARY KEY skipped: unknown column Q",
-                "Table 'U': UNIQUE skipped: unknown column code",
-                "Table 'U': FOREIGN KEY FK_U skipped: unknown column NOPE",
-                "Table 'U': PRIMARY KEY PK_LATE skipped: unknown column MISSING",
+                "Knowledge Loss at [1:36]: Table 'U': PRIMARY KEY skipped: unknown column Q",
+                "Knowledge Loss at [1:53]: Table 'U': UNIQUE skipped: unknown column code",
+                "Knowledge Loss at [2:19]: Table 'U': FOREIGN KEY FK_U skipped: unknown column NOPE",
+                "Knowledge Loss at [5:19]: Table 'U': PRIMARY KEY PK_LATE skipped: unknown column MISSING",
             ),
             warnings,
         )
@@ -188,7 +188,10 @@ class SqlScriptDiagnosticsTest {
                 val table = parser.parse(sql).single()
                 assertTrue(table.foreignKeys.isEmpty())
             }
-        assertEquals(listOf("Table 'T': FOREIGN KEY skipped: unknown columns X, Z"), warnings)
+        assertEquals(
+            listOf("Knowledge Loss at [1:24]: Table 'T': FOREIGN KEY skipped: unknown columns X, Z"),
+            warnings,
+        )
     }
 
     @Test
@@ -205,7 +208,13 @@ class SqlScriptDiagnosticsTest {
                 assertEquals(listOf("A"), table.columns.map { it.name })
                 assertTrue(table.uniqueKeys.isEmpty())
             }
-        assertEquals(listOf("Table 'T': UNIQUE skipped: unknown column EXTRA"), warnings)
+        assertEquals(
+            listOf(
+                "Knowledge Loss at [2:15]: ALTER TABLE T ADD EXTRA is not transcribed",
+                "Knowledge Loss at [3:19]: Table 'T': UNIQUE skipped: unknown column EXTRA",
+            ),
+            warnings,
+        )
     }
 
     @Test

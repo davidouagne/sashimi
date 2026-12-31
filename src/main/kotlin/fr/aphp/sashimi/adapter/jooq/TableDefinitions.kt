@@ -35,7 +35,7 @@ internal sealed interface TableResolution {
  */
 internal class TableDefinitions(
     private val skipped: Set<Name>,
-    private val warn: (String) -> Unit,
+    private val lose: (offset: Int, message: String) -> Unit,
     private val debug: (String) -> Unit,
 ) {
     private val declarations = mutableListOf<QOM.CreateTable>()
@@ -44,13 +44,23 @@ internal class TableDefinitions(
     // ALTER appends the same CHECK objects. Equal conditions may have different source spellings.
     private val sources = IdentityHashMap<QOM.Check, CheckSource>()
 
-    // The constraints that unique indexes amount to, with the name of their table.
-    private val indexes = mutableListOf<Pair<Name, List<Constraint>>>()
+    private val offsets = ConstraintOffsets()
 
-    // One name may be resolved from several statements: report each outcome once.
+    /** The [constraints] that a unique index on [table] amounts to. */
+    private class UniqueIndex(
+        val table: Name,
+        val constraints: List<Constraint>,
+        val offset: Int,
+    )
+
+    private val indexes = mutableListOf<UniqueIndex>()
+
+    // One name may be resolved from several statements: log each successful outcome once.
     private val reported = mutableSetOf<String>()
 
     fun sourceOf(check: QOM.Check): CheckSource? = sources[check]
+
+    fun offsetOf(constraint: Constraint): Int = offsets[constraint]
 
     val tables: List<QOM.CreateTable> get() = declarations
 
@@ -63,6 +73,8 @@ internal class TableDefinitions(
         if (checks.size == statement.checkSources.size) {
             checks.forEachIndexed { index, check -> sources[check] = statement.checkSources[index] }
         }
+        val constraints = definition.`$tableElements`().filterIsInstance<Constraint>()
+        offsets.locate(constraints, statement)
         val name = definition.`$table`().qualifiedName
         val target = name.unquotedName().toString()
         if (statement.role == DdlScript.Role.TABLE) {
@@ -74,10 +86,10 @@ internal class TableDefinitions(
                 }
             declarations.add(definition.`$tableElements`(valid))
         } else {
-            val constraints = definition.`$tableElements`().filterIsInstance<Constraint>()
             when {
-                statement.role == DdlScript.Role.UNIQUE_INDEX -> indexes.add(name to constraints)
-                constraints.isNotEmpty() -> append(name, target, constraints)
+                statement.role == DdlScript.Role.UNIQUE_INDEX ->
+                    indexes.add(UniqueIndex(name, constraints, statement.offset))
+                constraints.isNotEmpty() -> append(name, constraints, statement.offset)
             }
         }
     }
@@ -87,8 +99,10 @@ internal class TableDefinitions(
      * a key before the key itself, and such an index adds nothing. Skipped tables are already reported.
      */
     fun placeIndexes() {
-        for ((name, constraints) in indexes) {
-            val resolution = resolve(name)
+        for (index in indexes) {
+            val name = index.table
+            val constraints = index.constraints
+            val resolution = resolve(name, index.offset)
             val target = name.unquotedName().toString()
             val label = constraints.joinToString { it.declaredName() }.ifEmpty { "without a name" }
             if (resolution is TableResolution.Declared) {
@@ -97,11 +111,14 @@ internal class TableDefinitions(
                     constraints.any { table.hasKeyOn(it.localColumns()) } ->
                         debug("CREATE UNIQUE INDEX $label only backs a key of '$target'")
                     constraints.any { table.hasUniqueNamed(it) } ->
-                        warn("CREATE UNIQUE INDEX $label skipped: '$target' has another UNIQUE of that name")
-                    else -> append(name, target, constraints)
+                        lose(
+                            index.offset,
+                            "CREATE UNIQUE INDEX $label skipped: '$target' has another UNIQUE of that name",
+                        )
+                    else -> append(name, constraints, index.offset)
                 }
             } else if (resolution is TableResolution.Missing && name !in skipped) {
-                warn("CREATE UNIQUE INDEX $label skipped: no CREATE TABLE for '$target'")
+                lose(index.offset, "CREATE UNIQUE INDEX $label skipped: no CREATE TABLE for '$target'")
             }
         }
     }
@@ -110,9 +127,11 @@ internal class TableDefinitions(
      * Resolves [name] against the tables declared so far: an unqualified name first in the schema of the
      * [referencing] table, then an exact match, then a unique match on the last part when one side has no schema.
      * A skipped table of the [referencing] schema is missing under its full name, never replaced by another one.
+     * An ambiguous name is a Knowledge Loss at [offset], unless [offset] is null because nothing is lost with it.
      */
     fun resolve(
         name: Name,
+        offset: Int?,
         referencing: Name? = null,
     ): TableResolution {
         val sibling = if (name.qualifier() == null) referencing?.qualifier()?.append(name) else null
@@ -120,7 +139,7 @@ internal class TableDefinitions(
             sibling != null && sibling in latestIndex -> declaredAs(sibling, name)
             sibling != null && sibling in skipped -> TableResolution.Missing(sibling)
             name in latestIndex -> TableResolution.Declared(name)
-            else -> matchLastPart(name)
+            else -> matchLastPart(name, offset)
         }
     }
 
@@ -128,11 +147,15 @@ internal class TableDefinitions(
         declared: Name,
         written: Name,
     ): TableResolution {
-        reportOnce(debug, "Table name '${written.unquotedName()}' resolved to ${declared.unquotedName()}")
+        val message = "Table name '${written.unquotedName()}' resolved to ${declared.unquotedName()}"
+        if (reported.add(message)) debug(message)
         return TableResolution.Declared(declared)
     }
 
-    private fun matchLastPart(name: Name): TableResolution {
+    private fun matchLastPart(
+        name: Name,
+        offset: Int?,
+    ): TableResolution {
         val candidates =
             latestIndex.keys.filter {
                 it.last() == name.last() && (it.qualifier() == null || name.qualifier() == null)
@@ -148,31 +171,25 @@ internal class TableDefinitions(
 
             else -> {
                 val names = candidates.joinToString { it.unquotedName().toString() }
-                reportOnce(warn, "Knowledge Loss: table name '${name.unquotedName()}' is ambiguous: $names")
+                if (offset != null) lose(offset, "table name '${name.unquotedName()}' is ambiguous: $names")
                 TableResolution.Ambiguous(name)
             }
         }
     }
 
-    private fun reportOnce(
-        log: (String) -> Unit,
-        message: String,
-    ) {
-        if (reported.add(message)) log(message)
-    }
-
     private fun append(
         name: Name,
-        target: String,
         constraints: List<Constraint>,
+        offset: Int,
     ) {
+        val target = name.unquotedName().toString()
         val index =
-            when (val resolution = resolve(name)) {
+            when (val resolution = resolve(name, offset)) {
                 is TableResolution.Declared -> latestIndex.getValue(resolution.name)
                 is TableResolution.Ambiguous -> return
                 is TableResolution.Missing -> {
                     val labels = constraints.joinToString { it.label() }
-                    warn("ALTER TABLE '$target' skipped: no preceding CREATE TABLE for $labels")
+                    lose(offset, "ALTER TABLE '$target' skipped: no preceding CREATE TABLE for $labels")
                     return
                 }
             }
@@ -182,7 +199,8 @@ internal class TableDefinitions(
         for (constraint in constraints) {
             if (rejectsUnknownColumns(target, columns, constraint)) continue
             if (constraint is QOM.PrimaryKey && elements.any { it is QOM.PrimaryKey }) {
-                warn("Table '$target' already has a primary key, skipping ${constraint.label()}")
+                val message = "Table '$target' already has a primary key, skipping ${constraint.label()}"
+                lose(offsets[constraint], message)
             } else {
                 elements.add(constraint)
             }
@@ -193,7 +211,7 @@ internal class TableDefinitions(
     private fun QOM.CreateTable.columnNames(): Set<String> =
         `$tableElements`().filterIsInstance<TableField<*, *>>().mapTo(mutableSetOf()) { it.name }
 
-    /** Warns and returns true when [constraint] names a local column that [columns] does not declare. */
+    /** Reports a loss and returns true when [constraint] names a local column that [columns] does not declare. */
     private fun rejectsUnknownColumns(
         table: String,
         columns: Set<String>,
@@ -202,7 +220,8 @@ internal class TableDefinitions(
         val unknown = constraint.localColumns() - columns
         if (unknown.isEmpty()) return false
         val noun = if (unknown.size == 1) "column" else "columns"
-        warn("Table '$table': ${constraint.description()} skipped: unknown $noun ${unknown.joinToString()}")
+        val message = "Table '$table': ${constraint.description()} skipped: unknown $noun ${unknown.joinToString()}"
+        lose(offsets[constraint], message)
         return true
     }
 }
@@ -229,7 +248,7 @@ private fun Constraint.localColumns(): Set<String> {
     return fields.mapTo(linkedSetOf()) { it.name }
 }
 
-private fun Constraint.kind(): String =
+internal fun Constraint.kind(): String =
     when (this) {
         is QOM.PrimaryKey -> "PRIMARY KEY"
         is QOM.ForeignKey -> "FOREIGN KEY"

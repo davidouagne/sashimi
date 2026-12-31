@@ -78,7 +78,7 @@ private fun uniqueKeyOf(
     if (keys.size > 1) {
         val names = keys.map(::uniqueKeyName)
         val link = "only linked to Unique Key ${names.first()}, not to ${names.drop(1).joinToString()}"
-        log.warn("Table '${table.name}': column ${column.name} is $link")
+        log.warn("Knowledge Loss: Table '${table.name}': column ${column.name} is $link")
     }
     return keys.firstOrNull()
 }
