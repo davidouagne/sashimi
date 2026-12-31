@@ -57,15 +57,7 @@ class SqlTableParserTest {
     fun `attribute warnings never print a trailing literal`() {
         val sql = "CREATE TABLE T (A INT) 'secret';"
         val warnings = logMessages(Level.WARNING) { assertEquals(1, parser.parse(sql).size) }
-        assertEquals(listOf("Ignored Oracle physical clauses: table attributes (unknown)"), warnings)
-    }
-
-    @Test
-    fun `valid MySQL table options are kept without a warning`() {
-        val sql = "CREATE TABLE T (A INT) ENGINE=InnoDB COMMENT='x';"
-        val expected = parser.parse("CREATE TABLE T (A INT)", "MYSQL").single()
-        val warnings = logMessages(Level.WARNING) { assertEquals(expected, parser.parse(sql, "MYSQL").single()) }
-        assertTrue(warnings.isEmpty(), warnings.toString())
+        assertEquals(listOf("Ignored Physical Details: unknown"), warnings)
     }
 
     @Test

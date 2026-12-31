@@ -39,6 +39,10 @@ internal fun List<MatchResult>.closingParenthesis(opening: Int): Int? {
     return null
 }
 
+/** Index after the parenthesis group that starts at [opening], or [opening] when there is none. */
+internal fun List<MatchResult>.groupEnd(opening: Int): Int =
+    if (word(opening) == "(") closingParenthesis(opening)?.let { it + 1 } ?: size else opening
+
 private fun List<MatchResult>.conditionText(
     sql: String,
     opening: Int,

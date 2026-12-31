@@ -66,7 +66,7 @@ class SqlCommentsTest {
             COMMENT ON TABLE MISSING IS '';
             COMMENT ON COLUMN OTHER.A IS '   ';
             COMMENT ON VIEW V IS 'view';
-            CREATE TABLE S.BROKEN (A INT ???);
+            CREATE TABLE S.BROKEN (A ???);
             COMMENT ON TABLE "S".broken IS 'missing';
             COMMENT ON COLUMN S.BROKEN.A IS 'missing';
             """.trimIndent()

@@ -59,19 +59,19 @@ class SqlTableParser : DdlParser {
 
         val script = DdlScript(sql, dialect)
         val parser = DSL.using(dialect).parser()
-        val recovered = DdlScript.CreateKind.entries.associateWith { mutableSetOf<String?>() }
+        val indexAttributes = mutableSetOf<String?>()
         var skipped = false
         val skippedTables = mutableSetOf<Name>()
         val definitions = TableDefinitions(log::warn, log::debug)
         val comments = SqlComments()
-        script.losses.mapNotNullTo(skippedTables) { loss -> loss.kind.table?.let(parser::parseName) }
+        script.losses.mapNotNullTo(skippedTables) { loss -> loss.table?.let(parser::parseName) }
         reportDropped(sql, script)
         for (statement in script.statements) {
             val original = parser.tryParse(statement.sql)
             val parsed =
-                original.getOrNull() ?: statement.attributes?.let { attributes ->
+                original.getOrNull() ?: statement.indexAttributes?.let { attributes ->
                     parser.tryParse(statement.sql.take(attributes.start)).getOrNull()?.also {
-                        recovered.getValue(checkNotNull(statement.createKind)).add(attributes.keyword)
+                        indexAttributes.add(attributes.keyword)
                     }
                 }
             if (parsed == null) {
@@ -88,7 +88,7 @@ class SqlTableParser : DdlParser {
             }
         }
 
-        warnIgnored(script.ignored, recovered)
+        warnIgnored(script.ignored, indexAttributes)
 
         comments.resolveTables(definitions)
         val sourceDialect = dialect.sourceDialect(isOracle)
@@ -109,8 +109,8 @@ class SqlTableParser : DdlParser {
         sql: String,
         script: DdlScript,
     ) {
-        for (loss in script.losses) {
-            log.warn("Knowledge Loss at ${sql.locationOf(loss.offset)}: ${loss.kind.message}")
+        for (loss in script.losses.sortedBy { it.offset }) {
+            log.warn("Knowledge Loss at ${sql.locationOf(loss.offset)}: ${loss.message}")
         }
         for (offset in script.suspects) {
             val location = sql.locationOf(offset)
@@ -123,15 +123,13 @@ class SqlTableParser : DdlParser {
 
     private fun warnIgnored(
         clauses: Set<String>,
-        recovered: Map<DdlScript.CreateKind, Set<String?>>,
+        indexAttributes: Set<String?>,
     ) {
         val ignored = clauses.toMutableList()
-        for ((kind, keywords) in recovered) {
-            // A trailing literal is never printed: it may carry data.
-            val labels = keywords.map { it ?: "unknown" }.sorted()
-            if (labels.isNotEmpty()) ignored.add("${kind.name.lowercase()} attributes (${labels.joinToString()})")
-        }
-        if (ignored.isNotEmpty()) log.warn("Ignored Oracle physical clauses: ${ignored.joinToString()}")
+        // A trailing literal is never printed: it may carry data.
+        val labels = indexAttributes.map { it ?: "unknown" }.sorted()
+        if (labels.isNotEmpty()) ignored.add("index attributes (${labels.joinToString()})")
+        if (ignored.isNotEmpty()) log.warn("Ignored Physical Details: ${ignored.joinToString()}")
     }
 
     private fun Parser.tryParse(sql: String): Result<Queries> =

@@ -226,7 +226,7 @@ class StatementWhitelistTest {
 
     @Test
     fun `an unsupported kind of table is still a skipped statement`() {
-        val outcome = parse("CREATE FOREIGN TABLE F (ID INT) SERVER s;\nCREATE TABLE T (ID INT ???);")
+        val outcome = parse("CREATE FOREIGN TABLE F (ID INT) SERVER s;\nCREATE TABLE T (ID ???);")
         assertTrue(outcome.result.hasSkippedStatements)
         assertEquals(2, outcome.errors.size, outcome.errors.toString())
         assertTrue("for table F skipped" in outcome.errors.first(), outcome.errors.first())

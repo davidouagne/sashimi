@@ -6,7 +6,7 @@ internal data class TrailingAttributes(
     val keyword: String?,
 )
 
-/** Finds the text jOOQ may reject after a CREATE TABLE or CREATE INDEX column list opened at [opening]. */
+/** Finds the text jOOQ may reject after a CREATE INDEX column list opened at [opening]. */
 internal fun List<MatchResult>.trailingAttributes(
     opening: Int?,
     source: CharSequence,

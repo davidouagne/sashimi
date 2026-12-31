@@ -115,19 +115,19 @@ terminators and `SET` or `PROMPT` lines are accepted. If a dropped statement see
 to contain a `CREATE TABLE`, usually because of an unbalanced quote, a warning gives
 its location.
 
-For all dialects, Sashimi ignores Oracle constraint states (`ENABLE`, `DISABLE`,
-`VALIDATE`, `NOVALIDATE`, `RELY`, `NORELY`), `TABLESPACE <name>`, `LOGGING`
-and `NOLOGGING`. In constraints, the entire `USING INDEX` specification is
-ignored, including index names, storage options and nested index definitions.
+In every dialect, a `CREATE TABLE` or an added constraint keeps only names, types,
+`NOT NULL`, `CONSTRAINT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES` and `CHECK`:
 
-If parsing a `CREATE TABLE` or `CREATE UNIQUE INDEX` fails, Sashimi retries
-once without **everything after the column list**. This can discard storage
-options (`STORAGE`, `PCTFREE`, `SEGMENT CREATION`), compression, caching,
-parallelism, LOB storage and partitioning, as well as other trailing syntax.
-A successful retry keeps the statement. One warning per file lists ignored
-clauses and the distinct first keywords of discarded table and index blocks.
-Statements without a column list are never retried. If the retry fails,
-Sashimi reports the original error.
+- `DEFAULT` values, virtual column expressions, identity generation, MySQL inline comments
+  and `KEY` shorthand for a primary key, `EXCLUDE` constraints, and columns taken from another
+  table with `LIKE` or `INHERITS` are each reported as a `Knowledge Loss` warning. The virtual or identity column itself is kept, and an identity
+  column stays mandatory. A virtual column declared without a type becomes text.
+- Storage options, constraint states, `USING INDEX`, `ON DELETE`, inline indexes, everything
+  after the column list (`TABLESPACE`, `PARTITION BY`, `LOB … STORE AS`…) and any clause
+  Sashimi does not know are dropped. One warning per file lists their first keywords.
+
+If parsing a `CREATE UNIQUE INDEX` fails, Sashimi retries once without everything after
+the column list. If the retry fails, it reports the original error.
 
 With `ORACLE` or `DEFAULT`, a line containing only `/` also ends a statement
 outside comments and quoted values, as in SQL*Plus exports.

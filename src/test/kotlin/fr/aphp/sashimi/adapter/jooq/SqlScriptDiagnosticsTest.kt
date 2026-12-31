@@ -28,7 +28,7 @@ class SqlScriptDiagnosticsTest {
         val warnings = logMessages(Level.WARNING) { assertEquals(3, parser.parse(clean + exported).size) }
         assertEquals(
             listOf(
-                "Ignored Oracle physical clauses: DISABLE, LOGGING, NOLOGGING, NOVALIDATE, " +
+                "Ignored Physical Details: DISABLE, LOGGING, NOLOGGING, NOVALIDATE, " +
                     "RELY, TABLESPACE, USING INDEX",
             ),
             warnings,
@@ -79,7 +79,7 @@ class SqlScriptDiagnosticsTest {
                 val table = parser.parse(sql).single()
                 assertEquals(setOf("ID"), table.primaryKeyColumns)
             }
-        assertEquals(listOf("Ignored Oracle physical clauses: ENABLE, USING INDEX"), warnings)
+        assertEquals(listOf("Ignored Physical Details: ENABLE, USING INDEX"), warnings)
     }
 
     @Test
@@ -88,17 +88,17 @@ class SqlScriptDiagnosticsTest {
         val prefix = "CREATE TABLE T (id INT, PRIMARY KEY (id) USING INDEX"
         for (option in listOf("""TABLESPACE "DATA"""", "MAXTRANS 255")) {
             val warnings = logMessages(Level.WARNING) { assertEquals(1, parser.parse("$prefix $option);").size) }
-            assertEquals(listOf("Ignored Oracle physical clauses: USING INDEX"), warnings)
+            assertEquals(listOf("Ignored Physical Details: USING INDEX"), warnings)
         }
         val quoted = logMessages(Level.WARNING) { assertEquals(1, parser.parse("""$prefix "ENABLE");""").size) }
-        assertEquals(listOf("Ignored Oracle physical clauses: USING INDEX"), quoted)
+        assertEquals(listOf("Ignored Physical Details: USING INDEX"), quoted)
     }
 
     @Test
     fun `a MySQL inline index name is not a constraint state`() {
         val sql = "CREATE TABLE T (id INT, INDEX enable (id));"
         val warnings = logMessages(Level.WARNING) { parser.parse(sql, "MYSQL") }
-        assertTrue(warnings.isEmpty(), warnings.toString())
+        assertEquals(listOf("Ignored Physical Details: INDEX"), warnings)
     }
 
     @Test
@@ -242,7 +242,7 @@ class SqlScriptDiagnosticsTest {
 
     @Test
     fun `a rejected temporary table reports its name after IF NOT EXISTS`() {
-        val sql = "CREATE TEMPORARY TABLE IF NOT EXISTS temp_t (id INT ???);"
+        val sql = "CREATE TEMPORARY TABLE IF NOT EXISTS temp_t (id ???);"
         val errors = logMessages(Level.SEVERE) { parser.parse(sql) }
         assertTrue("for table temp_t skipped" in errors.single(), errors.toString())
     }
