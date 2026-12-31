@@ -12,7 +12,7 @@ For 2.0.0, a Dialect Normalization step rewrites the DDL into standard SQL by ke
 - **Table definitions.** Everything after the column list of a `CREATE TABLE` is dropped. Each column or constraint keeps only its name, type, `NOT NULL`, `CONSTRAINT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES` and `CHECK`. A fact that a dropped clause implies is written in its place: `NOT NULL` for an identity or `DEFAULT ON NULL`, and a text type for a virtual column declared without one.
 - **Oracle only.** Oracle types are rewritten to standard types with an explicit mapping. `CHECK` conditions are captured verbatim before jOOQ sees them, and a condition jOOQ cannot read by itself is replaced with a neutral one. An Oracle-only function can no longer make a table unparseable, and the conditions jOOQ reads are still translated (ADR-0006).
 
-Discarded Physical Details are summarized once per file. Each Knowledge Loss is reported as a warning with its location and does not change the exit code. Only a skipped statement that the whitelist keeps changes the exit code, to 1.
+Discarded Physical Details are summarized in one INFO line per file. Each Knowledge Loss is reported as a warning with its location and does not change the exit code. That covers what is dropped before parsing, including the `ALTER TABLE` actions other than an added constraint and a constraint added without a comma after another action, and what cannot be attached afterwards: a comment that matches nothing, a key on an undeclared column, an ambiguous name. One loss has no location, because it appears only when mapping to FHIR: a column in several unique keys. While parsing, only a skipped statement that the whitelist keeps changes the exit code, to 1.
 
 ## Considered Options
 

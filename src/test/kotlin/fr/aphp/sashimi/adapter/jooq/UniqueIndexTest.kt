@@ -15,18 +15,23 @@ class UniqueIndexTest {
     private val parser = SqlTableParser()
     private val create = "CREATE TABLE S.T (A INT, B INT, \"c d\" INT"
 
+    /** Returns the tables and the messages: Knowledge Losses, then Physical Details. */
     private fun parse(
         sql: String,
         dialect: String = "DEFAULT",
     ): Pair<List<SqlTable>, List<String>> {
         lateinit var tables: List<SqlTable>
-        val warnings =
+        lateinit var details: List<String>
+        val losses =
             logMessages(Level.WARNING) {
-                val result = parser.parseWithDiagnostics(sql, dialect)
-                assertFalse(result.hasSkippedStatements, sql)
-                tables = result.tables
+                details =
+                    logMessages(Level.INFO) {
+                        val result = parser.parseWithDiagnostics(sql, dialect)
+                        assertFalse(result.hasSkippedStatements, sql)
+                        tables = result.tables
+                    }
             }
-        return tables to warnings
+        return tables to losses + details
     }
 
     @TestFactory
@@ -117,9 +122,9 @@ class UniqueIndexTest {
         assertEquals(parser.parse("$create);"), tables)
         assertEquals(
             listOf(
-                "Table 'S.T': UNIQUE I1 skipped: unknown column NOPE",
-                "CREATE UNIQUE INDEX I2 skipped: no CREATE TABLE for 'S.MISSING'",
-                "CREATE UNIQUE INDEX I3 skipped: no CREATE TABLE for 'S.MISSING'",
+                "Knowledge Loss at [2:1]: Table 'S.T': UNIQUE I1 skipped: unknown column NOPE",
+                "Knowledge Loss at [3:1]: CREATE UNIQUE INDEX I2 skipped: no CREATE TABLE for 'S.MISSING'",
+                "Knowledge Loss at [4:1]: CREATE UNIQUE INDEX I3 skipped: no CREATE TABLE for 'S.MISSING'",
             ),
             warnings,
         )
@@ -138,7 +143,10 @@ class UniqueIndexTest {
             CREATE UNIQUE INDEX UQ ON S.T (B);
             """.trimIndent()
         val (tables, warnings) = parse(sql)
-        assertEquals(listOf("CREATE UNIQUE INDEX UQ skipped: 'S.T' has another UNIQUE of that name"), warnings)
+        assertEquals(
+            listOf("Knowledge Loss at [7:1]: CREATE UNIQUE INDEX UQ skipped: 'S.T' has another UNIQUE of that name"),
+            warnings,
+        )
         val root =
             StructureDefinitionMapper()
                 .map(tables)
@@ -181,8 +189,8 @@ class UniqueIndexTest {
             assertEquals("the fk", table.foreignKeys.single().comment, dialect)
             assertEquals(
                 listOf(
-                    "duplicate COMMENT ON CONSTRAINT fk ON S.T: ignored",
-                    "COMMENT ON CONSTRAINT nope ON S.T matches no constraint: ignored",
+                    "Knowledge Loss at [8:1]: duplicate COMMENT ON CONSTRAINT fk ON S.T: ignored",
+                    "Knowledge Loss at [9:1]: COMMENT ON CONSTRAINT nope ON S.T matches no constraint: ignored",
                 ),
                 warnings,
                 dialect,
@@ -211,6 +219,9 @@ class UniqueIndexTest {
             logMessages(Level.WARNING, StructureDefinitionMapper::class.java) {
                 assertEquals(1, StructureDefinitionMapper().map(tables).successes.size)
             }
-        assertEquals(listOf("Table 'S.T': column B is only linked to Unique Key U, not to IX"), warnings)
+        assertEquals(
+            listOf("Knowledge Loss: Table 'S.T': column B is only linked to Unique Key U, not to IX"),
+            warnings,
+        )
     }
 }

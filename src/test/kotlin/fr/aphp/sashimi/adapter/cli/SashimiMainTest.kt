@@ -86,7 +86,7 @@ class SashimiMainTest {
     }
 
     @Test
-    fun `dropped table and index attributes share one warning and do not fail transcription`(
+    fun `dropped table and index attributes share one INFO line and do not fail transcription`(
         @TempDir dir: File,
     ) {
         val sql =
@@ -101,13 +101,15 @@ class SashimiMainTest {
         val input = File(dir, "schema.sql").apply { writeText(sql) }
         val errors =
             logMessages(Level.SEVERE) {
-                val warnings = logMessages(Level.WARNING) { assertEquals(0, newCommand(input).call()) }
-                assertEquals(
-                    listOf(
-                        "Ignored Physical Details: LOB, PARTITION, PCTFREE, SEGMENT",
-                    ),
-                    warnings,
-                )
+                val warnings =
+                    logMessages(Level.WARNING) {
+                        val details = logMessages(Level.INFO) { assertEquals(0, newCommand(input).call()) }
+                        assertEquals(
+                            listOf("Ignored Physical Details: CREATE INDEX, LOB, PARTITION, PCTFREE, SEGMENT"),
+                            details,
+                        )
+                    }
+                assertTrue(warnings.isEmpty(), warnings.toString())
             }
         assertTrue(errors.isEmpty(), errors.toString())
     }
@@ -228,7 +230,7 @@ class SashimiMainTest {
             logMessages(Level.WARNING) {
                 assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
             }
-        assertEquals(listOf("Knowledge Loss: table name 'T' is ambiguous: S1.T, S2.T"), warnings)
+        assertEquals(listOf("Knowledge Loss at [3:23]: table name 'T' is ambiguous: S1.T, S2.T"), warnings)
         assertTrue("Reference(T)" in File(dir, "StructureDefinition-c.fsh").readText())
         assertFalse(File(dir, "StructureDefinition-t.fsh").exists())
     }
@@ -243,7 +245,7 @@ class SashimiMainTest {
             logMessages(Level.WARNING) {
                 assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
             }
-        assertEquals(listOf("Table 'T': FOREIGN KEY skipped: unknown column Z"), warnings)
+        assertEquals(listOf("Knowledge Loss at [1:24]: Table 'T': FOREIGN KEY skipped: unknown column Z"), warnings)
         assertFalse(File(dir, "StructureDefinition-m.fsh").exists())
         assertFalse(".fk" in File(dir, "StructureDefinition-t.fsh").readText())
     }

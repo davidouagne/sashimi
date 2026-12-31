@@ -131,7 +131,7 @@ class TableResolutionTest {
     }
 
     @Test
-    fun `an ambiguous name is reported once however often it is used`() {
+    fun `an ambiguous name is reported wherever it is used`() {
         val sql =
             """
             CREATE TABLE S1.T (ID INT);
@@ -147,7 +147,8 @@ class TableResolutionTest {
                 assertTrue(child.foreignKeys.all { it.targetTable == "T" && it.ambiguousTarget })
                 assertTrue(tables.all { it.comment == null && it.uniqueKeys.isEmpty() })
             }
-        assertEquals(listOf("Knowledge Loss: table name 'T' is ambiguous: S1.T, S2.T"), warnings)
+        val places = listOf("[3:23]", "[3:48]", "[4:1]", "[5:1]")
+        assertEquals(places.map { "Knowledge Loss at $it: table name 'T' is ambiguous: S1.T, S2.T" }, warnings)
     }
 
     @Test

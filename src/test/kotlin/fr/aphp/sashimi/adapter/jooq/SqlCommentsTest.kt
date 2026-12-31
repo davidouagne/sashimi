@@ -18,12 +18,12 @@ class SqlCommentsTest {
     @Test
     fun `a comment whose spelling was not found is still attached and warned under its jOOQ name`() {
         val comments = SqlComments()
-        comments.add(comment("COMMENT ON TABLE T IS 'kept'"), spelling = null)
-        comments.add(comment("COMMENT ON TABLE OTHER IS 'unused'"), spelling = null)
+        comments.add(comment("COMMENT ON TABLE T IS 'kept'"), spelling = null, offset = 0)
+        comments.add(comment("COMMENT ON TABLE OTHER IS 'unused'"), spelling = null, offset = 0)
 
         assertEquals("kept", comments.attachToTable(parser.parseName("T")))
         val warnings = mutableListOf<String>()
-        comments.warnUnused(emptySet(), warnings::add)
+        comments.warnUnused(emptySet()) { _, message -> warnings.add(message) }
         assertEquals(listOf("COMMENT ON TABLE OTHER matches no table: ignored"), warnings)
     }
 
@@ -31,7 +31,10 @@ class SqlCommentsTest {
     fun `bracketed comment names retain their spelling and jOOQ matching`() {
         val sql = "CREATE TABLE T (A INT); COMMENT ON TABLE [T] IS 'kept'; COMMENT ON TABLE [My  Missing] IS 'unused';"
         val warnings = logMessages(Level.WARNING) { assertEquals("kept", sqlParser.parse(sql).single().comment) }
-        assertEquals(listOf("COMMENT ON TABLE [My  Missing] matches no table: ignored"), warnings)
+        assertEquals(
+            listOf("Knowledge Loss at [1:57]: COMMENT ON TABLE [My  Missing] matches no table: ignored"),
+            warnings,
+        )
     }
 
     @Test
@@ -47,10 +50,10 @@ class SqlCommentsTest {
         val warnings = logMessages(Level.WARNING) { assertEquals(1, sqlParser.parse(sql).size) }
         assertEquals(
             listOf(
-                """COMMENT ON COLUMN os_kern."T".Endee matches no column: ignored""",
-                "COMMENT ON TABLE OS_KERN.OTHER matches no table: ignored",
-                "COMMENT ON TABLE OS_KERN.OTHER matches no table: ignored",
-                "COMMENT ON COLUMN MISSING.ENDE matches no table: ignored",
+                """Knowledge Loss at [1:1]: COMMENT ON COLUMN os_kern."T".Endee matches no column: ignored""",
+                "Knowledge Loss at [2:1]: COMMENT ON TABLE OS_KERN.OTHER matches no table: ignored",
+                "Knowledge Loss at [3:1]: COMMENT ON TABLE OS_KERN.OTHER matches no table: ignored",
+                "Knowledge Loss at [4:1]: COMMENT ON COLUMN MISSING.ENDE matches no table: ignored",
             ),
             warnings,
         )

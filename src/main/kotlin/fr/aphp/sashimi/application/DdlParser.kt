@@ -16,7 +16,8 @@ interface DdlParser {
 
 /**
  * [hasSkippedStatements] is true when a statement carrying Data Knowledge could not be parsed.
- * [skippedTables] names the tables the script creates but that are missing from [tables]: they must not get a stub.
+ * [skippedTables] names the tables and views the script creates but that are missing from [tables]:
+ * they must not get a stub.
  */
 data class ParseResult(
     val tables: List<SqlTable>,

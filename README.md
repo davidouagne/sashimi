@@ -93,14 +93,16 @@ a unique match on the table name alone also works (`T` and `S.T`).
 Different explicit schemas never match. An ALTER only sees the tables
 declared before it: after `CREATE TABLE S.T`, `ALTER TABLE T` targets `S.T`
 even if a later `CREATE TABLE T` is the exact match for comments and for foreign
-keys of other schemas. Each ambiguous name triggers one `Knowledge Loss` warning
-listing the candidates.
+keys of other schemas. Each use of an ambiguous name triggers a `Knowledge Loss`
+warning listing the candidates.
 Sashimi skips ambiguous ALTERs and comments and keeps ambiguous references
 as written without generating a stub.
-Foreign keys can reference tables outside the file. A missing or premature
-target or a second primary key triggers a warning without changing the exit
-code. Other ALTER TABLE actions do not affect the exit code. Those that change
-columns or remove constraints are ignored without a diagnostic.
+Foreign keys can reference tables outside the file. An ALTER with a missing or
+premature target and a second primary key are each reported as a `Knowledge Loss`.
+So is any other ALTER TABLE action that changes columns, constraints or names, such as
+`ADD` or `MODIFY` on a column, `DROP` or `RENAME`: Sashimi does not apply it.
+Actions on storage, partitions or constraint states are Physical Details.
+An `ADD CONSTRAINT` that follows another action without a comma is a `Knowledge Loss` too.
 
 CHECK invariants preserve the original condition in their description.
 Sashimi emits a FHIRPath expression with `Severity: #error` when the entire
@@ -116,13 +118,10 @@ In every dialect, Sashimi reads only the statements that describe the stored dat
 `CREATE TABLE`, constraints added by `ALTER TABLE`, `COMMENT ON` a table, column or
 constraint, and `CREATE UNIQUE INDEX`. It drops the others:
 
-- Views, sequences, triggers, user-defined types and `CREATE TABLE … AS SELECT` hold
+- Views, sequences, triggers, user-defined types, `RENAME` and `CREATE TABLE … AS SELECT` hold
   knowledge that a Logical Model cannot carry. So do comments on schemas and
   indexes. Each one is reported as a `Knowledge Loss` warning with its line and column.
-- Grants, plain indexes, functions, session settings, data and the like are listed
-  once per file in an INFO message.
-
-Neither changes the exit code.
+- Grants, plain indexes, functions, session settings, data and the like are ignored.
 
 A statement ends at its `;`, or where the next one starts, so exports without
 terminators and `SET` or `PROMPT` lines are accepted. If a dropped statement seems
@@ -134,25 +133,34 @@ In every dialect, a `CREATE TABLE` or an added constraint keeps only names, type
 
 - `DEFAULT` values, virtual column expressions, identity generation, MySQL inline comments
   and `KEY` shorthand for a primary key, `EXCLUDE` constraints, and columns taken from another
-  table with `LIKE` or `INHERITS` are each reported as a `Knowledge Loss` warning. The virtual
+  table with `LIKE` or `INHERITS` are each reported as a `Knowledge Loss`. The virtual
   or identity column itself is kept, and an identity column stays mandatory. A virtual column
   declared without a type becomes text.
 - Storage options, constraint states, `USING INDEX`, `ON DELETE`, inline indexes, everything
   after the column list (`TABLESPACE`, `PARTITION BY`, `LOB … STORE AS`…) and any clause
-  Sashimi does not know are dropped. One warning per file lists their first keywords.
+  Sashimi does not know are dropped.
+
+Sashimi reports what it drops on two levels, and neither changes the exit code:
+
+| Level | What | Message |
+|---|---|---|
+| `WARN` | Knowledge Loss | `Knowledge Loss at [line:column]: …`, one per occurrence, in file order |
+| `INFO` | Physical Details | `Ignored Physical Details: …`, one per file, with the first keywords of each kind |
 
 A unique index on columns becomes a unique key named after the index, unless a primary key or
 another unique key already covers the same columns. A unique index on an expression, or with a
 `WHERE` condition, becomes an invariant with `Severity: #warning` that documents it.
-`uniqueKeyName` holds one name: when a column belongs to several unique keys, a warning lists
-the others. The comment on a constraint is added to the text of its key element or invariant.
+`uniqueKeyName` holds one name: when a column belongs to several unique keys, a `Knowledge Loss`
+warning, without a location, lists the others.
+The comment on a constraint is added to the text of its key element or invariant.
 
 With `ORACLE` or `DEFAULT`, a line containing only `/` also ends a statement
 outside comments and quoted values, as in SQL*Plus exports.
 
 When one of the statements it reads fails to parse, Sashimi logs its location and the parser error,
 skips that statement and continues. It writes the tables it could transcribe
-and exits with code 1 if it skipped any statement.
+and exits with code 1 if it skipped any statement. The exit code is also 1 if a table cannot
+be mapped or written, or if the file gives no Logical Model at all.
 
 ## Example FSH output
 

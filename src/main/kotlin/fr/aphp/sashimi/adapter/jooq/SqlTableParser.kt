@@ -64,10 +64,9 @@ class SqlTableParser : DdlParser {
         val script = DdlScript(sql, dialect, isOracle) { !isOracle || parser.canReadCondition(it) }
         var skipped = false
         val skippedTables = mutableSetOf<Name>()
-        val definitions = TableDefinitions(skippedTables, log::warn, log::debug)
+        val definitions = TableDefinitions(skippedTables, script::lose, log::debug)
         val comments = SqlComments()
         script.losses.mapNotNullTo(skippedTables) { loss -> loss.table?.let(parser::parseName) }
-        reportDropped(sql, script)
         for (statement in script.statements) {
             val parsed =
                 parser.tryParse(statement.sql).getOrElse { error ->
@@ -84,6 +83,7 @@ class SqlTableParser : DdlParser {
                         comments.add(
                             query,
                             statement.commentTarget,
+                            statement.offset,
                             isConstraint = statement.role == DdlScript.Role.CONSTRAINT_COMMENT,
                         )
                 }
@@ -91,12 +91,11 @@ class SqlTableParser : DdlParser {
         }
         definitions.placeIndexes()
 
-        if (script.ignored.isNotEmpty()) log.warn("Ignored Physical Details: ${script.ignored.joinToString()}")
-
         comments.resolveTables(definitions)
         val sourceDialect = dialect.sourceDialect(isOracle)
         val tables = definitions.tables.map { definitions.toSqlTable(it, comments, sourceDialect) }
-        comments.warnUnused(skippedTables, log::warn)
+        comments.warnUnused(skippedTables, script::lose)
+        reportDropped(sql, script)
         return ParseResult(tables, skipped, skippedTables.mapTo(mutableSetOf()) { it.unquotedName().toString() })
     }
 
@@ -107,7 +106,7 @@ class SqlTableParser : DdlParser {
             else -> SourceDialect.DEFAULT
         }
 
-    /** Losses and discarded statements never affect the exit code (ADR-0008). */
+    /** Knowledge Losses and Physical Details never affect the exit code (ADR-0008). */
     private fun reportDropped(
         sql: String,
         script: DdlScript,
@@ -119,8 +118,8 @@ class SqlTableParser : DdlParser {
             val location = sql.locationOf(offset)
             log.warn("Discarded statement at $location may hide a CREATE TABLE: check its separator and quotes")
         }
-        if (script.discarded.isNotEmpty()) {
-            log.info("Discarded statements without Data Knowledge: ${script.discarded.joinToString()}")
+        if (script.physicalDetails.isNotEmpty()) {
+            log.info("Ignored Physical Details: ${script.physicalDetails.joinToString()}")
         }
     }
 
@@ -242,7 +241,7 @@ class SqlTableParser : DdlParser {
         referencing: Name,
         comment: String?,
     ): SqlForeignKey {
-        val resolution = resolve(fk.`$referencesTable`().qualifiedName, referencing)
+        val resolution = resolve(fk.`$referencesTable`().qualifiedName, offsetOf(fk), referencing)
         return SqlForeignKey(
             localColumns = fk.`$fields`().map { it.name },
             targetTable = resolution.name.unquotedName().toString(),

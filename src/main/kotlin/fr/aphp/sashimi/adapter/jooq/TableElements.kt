@@ -189,7 +189,7 @@ internal fun List<MatchResult>.clauseLabels(): List<String> =
         .toList()
 
 /** True for an index, Oracle's supplemental logging or a validity period, unlike a column with the same name. */
-private fun List<MatchResult>.isPhysicalElement(): Boolean =
+internal fun List<MatchResult>.isPhysicalElement(): Boolean =
     when (word(0)) {
         "SUPPLEMENTAL" -> word(1) == "LOG"
         "PERIOD" -> word(1) == "FOR"
@@ -204,20 +204,8 @@ private fun List<MatchResult>.declaresIndex(): Boolean {
     return word(name) == "USING" || word(name) == "(" && isName(name + 1)
 }
 
-/** The constraints that an ALTER TABLE with these actions adds. */
-internal fun List<MatchResult>.constraintAdditions(): List<List<MatchResult>> =
-    commaSeparated()
-        .filter { it.first().value.equals("ADD", ignoreCase = true) }
-        .flatMap { action ->
-            val body = action.drop(1)
-            if (body.firstOrNull()?.value == "(" && body.last().value == ")") {
-                body.subList(1, body.lastIndex).commaSeparated()
-            } else {
-                listOf(body)
-            }
-        }.mapNotNull { it.constraintElement() }
-
-private fun List<MatchResult>.constraintElement(): List<MatchResult>? =
+/** This element if it declares a constraint of the table, or null for a column. */
+internal fun List<MatchResult>.constraintElement(): List<MatchResult>? =
     when {
         word(0) in constraintStarts -> this
         word(0) != "CONSTRAINT" -> null

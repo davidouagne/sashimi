@@ -12,21 +12,26 @@ import java.util.logging.Level
 class TableWhitelistTest {
     private val parser = SqlTableParser()
 
+    /** Returns the tables and the messages: Knowledge Losses, then Physical Details. */
     private fun parse(
         sql: String,
         dialect: String = "DEFAULT",
     ): Pair<List<SqlTable>, List<String>> {
         lateinit var tables: List<SqlTable>
-        val warnings =
+        lateinit var details: List<String>
+        val losses =
             logMessages(Level.WARNING) {
-                val result = parser.parseWithDiagnostics(sql, dialect)
-                assertFalse(result.hasSkippedStatements, sql)
-                tables = result.tables
+                details =
+                    logMessages(Level.INFO) {
+                        val result = parser.parseWithDiagnostics(sql, dialect)
+                        assertFalse(result.hasSkippedStatements, sql)
+                        tables = result.tables
+                    }
             }
-        return tables to warnings
+        return tables to losses + details
     }
 
-    /** [definition] must give the same table as [cleaned] in every dialect, and only the [expected] warnings. */
+    /** [definition] must give the same table as [cleaned] in every dialect, and only the [expected] messages. */
     private fun assertNormalized(
         definition: String,
         cleaned: String,

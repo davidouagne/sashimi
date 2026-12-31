@@ -59,7 +59,7 @@ class StatementWhitelistTest {
             assertEquals(emptyList<String>(), outcome.warnings, dialect)
             assertEquals(
                 listOf(
-                    "Discarded statements without Data Knowledge: ALTER SEQUENCE, ALTER TABLE OWNER, " +
+                    "Ignored Physical Details: ALTER SEQUENCE, ALTER TABLE OWNER, " +
                         "CREATE EXTENSION, CREATE INDEX, GRANT, SET",
                 ),
                 outcome.info,
@@ -158,7 +158,7 @@ class StatementWhitelistTest {
         assertEquals(listOf("T", "U"), outcome.tables)
         assertEquals(listOf("Knowledge Loss at [2:1]: TRIGGER \"S\".\"TRG\" is not transcribed"), outcome.warnings)
         assertEquals(
-            listOf("Discarded statements without Data Knowledge: ALTER TRIGGER, BEGIN, CREATE PROCEDURE"),
+            listOf("Ignored Physical Details: ALTER TRIGGER, BEGIN, CREATE PROCEDURE"),
             outcome.info,
         )
     }
@@ -194,14 +194,14 @@ class StatementWhitelistTest {
         val table = outcome.result.tables.single()
         assertEquals(setOf("ID"), table.primaryKeyColumns)
         assertEquals("kept", table.comment)
-        assertEquals(listOf("Discarded statements without Data Knowledge: SET"), outcome.info)
+        assertEquals(listOf("Ignored Physical Details: SET"), outcome.info)
     }
 
     @Test
     fun `system privileges in a GRANT are not statements`() {
         val outcome = parse("GRANT CREATE SESSION,\nCREATE TABLE,\nCREATE VIEW TO u;\nGRANT\nCREATE TABLE TO v;")
         assertClean(outcome)
-        assertEquals(listOf("Discarded statements without Data Knowledge: GRANT"), outcome.info)
+        assertEquals(listOf("Ignored Physical Details: GRANT"), outcome.info)
     }
 
     @Test
@@ -220,7 +220,7 @@ class StatementWhitelistTest {
             val outcome = parse(sql, dialect)
             assertClean(outcome)
             assertEquals(listOf("a", "b"), outcome.tables.map { it.lowercase() }, dialect)
-            assertEquals(listOf("Discarded statements without Data Knowledge: COPY"), outcome.info, dialect)
+            assertEquals(listOf("Ignored Physical Details: COPY"), outcome.info, dialect)
         }
     }
 
@@ -350,7 +350,7 @@ class StatementWhitelistTest {
         val sql = "$procedure\nCREATE TABLE T (ID INT);"
         val outcome = parse(sql, "ORACLE")
         assertClean(outcome)
-        assertEquals(listOf("Discarded statements without Data Knowledge: CREATE PROCEDURE"), outcome.info)
+        assertEquals(listOf("Ignored Physical Details: CREATE PROCEDURE"), outcome.info)
     }
 
     @Test
