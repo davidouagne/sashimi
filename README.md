@@ -20,18 +20,17 @@ Kotlin/Quarkus CLI tool that parses a SQL DDL file and generates **FSH Logical M
 
 ```
 src/main/kotlin/fr/aphp/sashimi/
-├── SashimiMain.kt                    # Quarkus entry point + Picocli commands (SashimiCommand, TranscribeCommand)
-├── FhirExtensions.kt                 # Shared FHIR extension URLs (EXT_CHARACTERISTICS)
-├── parser/
-│   ├── SqlTable.kt                   # Domain model: SqlTable, SqlColumn, SqlForeignKey…
-│   └── SqlTableParser.kt             # jOOQ DDL parser → List<SqlTable>
-├── mapper/
-│   ├── StructureDefinitionMapper.kt  # SqlTable → HAPI StructureDefinition
-│   ├── InvariantText.kt              # CHECK rendering → anonymous keys, fallback text
-│   └── NamingConventions.kt          # snake_case → PascalCase/camelCase/kebab-case
-└── writer/
-    └── FshWriter.kt                  # StructureDefinition → FSH text
+├── domain/
+│   ├── sql/          # SQL model: SqlTable, SqlColumn, SqlForeignKey, CheckCondition…
+│   └── mapping/      # SqlTable → HAPI StructureDefinition, CHECK → FHIRPath, naming
+├── application/      # TranscribeDdl use case and its ports: DdlParser, LogicalModelStore
+└── adapter/
+    ├── cli/          # Quarkus entry point + Picocli commands (SashimiCommand, TranscribeCommand)
+    ├── jooq/         # DdlParser: jOOQ DDL parser → List<SqlTable>
+    └── fsh/          # LogicalModelStore: StructureDefinition → FSH files
 ```
+
+Dependencies point towards `domain`, and ArchUnit checks them ([ADR-0007](docs/adr/0007-hexagonal-architecture.md)).
 
 The domain glossary (SQL Table, SQL Column, Logical Model, Invariant…) lives in `CONTEXT.md`.
 
