@@ -105,7 +105,9 @@ condition can be translated. Supported operations include null tests, comparison
 `IN`, `BETWEEN` and Boolean combinations. A CHECK of the form `column IS NOT NULL`
 also makes the column mandatory. Other checks remain documentation with
 `Severity: #warning` and no expression. The INFO summary counts translations.
-DEBUG logs explain each exclusion. See [the translation rules](docs/adr/0006-translate-check-invariants.md).
+DEBUG logs explain each exclusion.
+With `ORACLE`, a condition the parser cannot read, such as `REGEXP_COUNT(…) = 1`, is also kept
+word for word instead of losing the table. See [the translation rules](docs/adr/0006-translate-check-invariants.md).
 
 In every dialect, Sashimi reads only the statements that describe the stored data:
 `CREATE TABLE`, constraints added by `ALTER TABLE`, `COMMENT ON` a table or column,

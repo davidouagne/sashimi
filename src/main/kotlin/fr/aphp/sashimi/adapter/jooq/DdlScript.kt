@@ -11,12 +11,13 @@ internal class DdlScript(
     private val originalSql: String,
     dialect: SQLDialect,
     private val isOracle: Boolean,
+    private val isReadableCheck: (String) -> Boolean,
 ) {
     data class Statement(
         val sql: String,
         val offset: Int,
         val table: String?,
-        val checkSources: List<String>,
+        val checkSources: List<CheckSource>,
         private val alterPrefixDelta: Int? = null,
         val createTableName: String? = null,
         val indexAttributes: TrailingAttributes? = null,
@@ -144,13 +145,15 @@ internal class DdlScript(
             elements.dropAttributes(tokens.subList(closing + 1, tokens.size))
             end = tokens[closing].range.last + 1
         }
+        // jOOQ keeps no source positions, so CHECK conditions are read from the scanned tokens.
+        // This may change the source, so it comes before the statement's text is taken from it.
+        val checks = kept.captureChecks(originalSql, source, isReadableCheck)
         statements.add(
             Statement(
                 sql = source.substring(start, end),
                 offset = start,
                 table = table?.name,
-                // jOOQ keeps no source positions, so CHECK conditions are read from the scanned tokens.
-                checkSources = kept.extractCheckConditions(originalSql),
+                checkSources = checks,
                 createTableName = table?.name,
             ),
         )
@@ -165,6 +168,7 @@ internal class DdlScript(
             return
         }
         val kept = TableElements(table.name, isOracle, source, ignored, losses).retainConstraints(actions, additions)
+        val checks = kept.captureChecks(originalSql, source, isReadableCheck)
         val start = tokens.first().range.first
         val bodyStart = kept.first().range.first
         // jOOQ exposes constraints only on CREATE TABLE and requires at least one column.
@@ -175,7 +179,7 @@ internal class DdlScript(
                 sql = prefix + source.substring(bodyStart, kept.last().range.last + 1) + ")",
                 offset = start,
                 table = table.name,
-                checkSources = kept.extractCheckConditions(originalSql),
+                checkSources = checks,
                 alterPrefixDelta = prefix.length - (bodyStart - start),
             ),
         )

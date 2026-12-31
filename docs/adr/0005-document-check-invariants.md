@@ -26,7 +26,8 @@ cardinality to one.
 
 Existing anonymous keys depend on the normalised PostgreSQL rendering.
 Computing them from source would change references when SQL spelling or
-formatting varies. Keep that rendering for key generation. If the parser
+formatting varies. Keep that rendering for key generation. An Oracle condition
+that jOOQ cannot read has no rendering, so its key comes from the source text. If the parser
 cannot associate a CHECK with its source safely, reuse the normalised text
 as a fallback description and log the fallback at DEBUG level.
 

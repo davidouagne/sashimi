@@ -6,20 +6,51 @@ private val whitespace = Regex("""\s+""")
 // Block comments are matched first so that a "--" inside one is kept.
 private val comment = Regex("""(?<block>/\*[\s\S]*?\*/)|(?:--|#)[^\r\n]*""")
 
+/** The [text] of a CHECK condition. Unless it is [readable], jOOQ got [NEUTRAL_CONDITION] in its place. */
+internal data class CheckSource(
+    val text: String,
+    val readable: Boolean,
+)
+
+private const val NEUTRAL_CONDITION = "1=1"
+
+/** Replaces [condition] when jOOQ cannot read it, and returns whether it was left as it is. */
+private fun StringBuilder.neutralizeUnlessReadable(
+    condition: List<MatchResult>,
+    isReadable: (String) -> Boolean,
+): Boolean {
+    if (condition.isEmpty()) return true
+    val range = condition.first().range.first..condition.last().range.last
+    // A shorter text is no condition: jOOQ rejects it with its location.
+    val readable = range.count() < NEUTRAL_CONDITION.length || isReadable(substring(range))
+    if (!readable) {
+        blankRange(range)
+        replace(range.first, range.first + NEUTRAL_CONDITION.length, NEUTRAL_CONDITION)
+    }
+    return readable
+}
+
 /**
+ * Captures the CHECK conditions and makes neutral in [source] those that are not [isReadable].
+ *
  * DdlScript keeps each literal and quoted identifier in one token. Comments are
  * in the gaps, so their parentheses never affect the depth. Read those gaps
  * from the original DDL before any MySQL escaping or ALTER rewrites. Line
  * comments are dropped there; block comments are kept.
  */
-internal fun List<MatchResult>.extractCheckConditions(sql: String): List<String> {
-    val conditions = mutableListOf<String>()
+internal fun List<MatchResult>.captureChecks(
+    sql: String,
+    source: StringBuilder,
+    isReadable: (String) -> Boolean,
+): List<CheckSource> {
+    val conditions = mutableListOf<CheckSource>()
     var index = 0
     while (index < lastIndex) {
         val opening = index + 1
         if (this[index].value.equals("CHECK", ignoreCase = true) && this[opening].value == "(") {
             val closing = closingParenthesis(opening) ?: break
-            conditions.add(conditionText(sql, opening, closing))
+            val readable = source.neutralizeUnlessReadable(subList(opening + 1, closing), isReadable)
+            conditions.add(CheckSource(conditionText(sql, opening, closing), readable))
             index = closing
         }
         index++
