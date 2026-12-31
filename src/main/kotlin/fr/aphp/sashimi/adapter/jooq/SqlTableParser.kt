@@ -64,7 +64,7 @@ class SqlTableParser : DdlParser {
         val script = DdlScript(sql, dialect, isOracle) { !isOracle || parser.canReadCondition(it) }
         var skipped = false
         val skippedTables = mutableSetOf<Name>()
-        val definitions = TableDefinitions(log::warn, log::debug)
+        val definitions = TableDefinitions(skippedTables, log::warn, log::debug)
         val comments = SqlComments()
         script.losses.mapNotNullTo(skippedTables) { loss -> loss.table?.let(parser::parseName) }
         reportDropped(sql, script)
@@ -89,7 +89,7 @@ class SqlTableParser : DdlParser {
                 }
             }
         }
-        definitions.placeIndexes(skippedTables)
+        definitions.placeIndexes()
 
         if (script.ignored.isNotEmpty()) log.warn("Ignored Physical Details: ${script.ignored.joinToString()}")
 
@@ -178,7 +178,10 @@ class SqlTableParser : DdlParser {
             }
         }
         val (expressions, checks) = checkConstraints.partition { sourceOf(it)?.isUniqueness == true }
-        val foreignKeys = elements.filterIsInstance<QOM.ForeignKey>().map { toSqlForeignKey(it, commentOf(it)) }
+        val foreignKeys =
+            elements
+                .filterIsInstance<QOM.ForeignKey>()
+                .map { toSqlForeignKey(it, table.qualifiedName, commentOf(it)) }
 
         val uniqueKeys = elements.filterIsInstance<QOM.UniqueKey>().map { it.toSqlUniqueKey(commentOf(it)) }
 
@@ -236,9 +239,10 @@ class SqlTableParser : DdlParser {
 
     private fun TableDefinitions.toSqlForeignKey(
         fk: QOM.ForeignKey,
+        referencing: Name,
         comment: String?,
     ): SqlForeignKey {
-        val resolution = resolve(fk.`$referencesTable`().qualifiedName)
+        val resolution = resolve(fk.`$referencesTable`().qualifiedName, referencing)
         return SqlForeignKey(
             localColumns = fk.`$fields`().map { it.name },
             targetTable = resolution.name.unquotedName().toString(),

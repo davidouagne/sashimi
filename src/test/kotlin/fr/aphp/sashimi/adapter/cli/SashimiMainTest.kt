@@ -228,7 +228,7 @@ class SashimiMainTest {
             logMessages(Level.WARNING) {
                 assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
             }
-        assertEquals(listOf("Table name 'T' is ambiguous: S1.T, S2.T"), warnings)
+        assertEquals(listOf("Knowledge Loss: table name 'T' is ambiguous: S1.T, S2.T"), warnings)
         assertTrue("Reference(T)" in File(dir, "StructureDefinition-c.fsh").readText())
         assertFalse(File(dir, "StructureDefinition-t.fsh").exists())
     }

@@ -94,6 +94,27 @@ class TableResolutionTest {
     }
 
     @Test
+    fun `an unqualified reference to a skipped table of the same schema is not redirected`() {
+        for (other in listOf("S2.T", "T", "U")) {
+            val sql =
+                """
+                CREATE TABLE S1.T AS SELECT 1 AS ID;
+                CREATE TABLE $other (ID INT);
+                CREATE TABLE S1.C (A INT REFERENCES T (ID));
+                """.trimIndent()
+            val child = parser.parse(sql).last()
+            assertEquals("S1.T", child.foreignKeys.single().targetTable, other)
+        }
+    }
+
+    @Test
+    fun `a resolution in the referencing schema is logged for debugging`() {
+        val sql = "CREATE TABLE S.T (ID INT); CREATE TABLE S.C (A INT REFERENCES T (ID));"
+        val messages = logMessages(Level.FINE) { parser.parse(sql) }
+        assertEquals(listOf("Table name 'T' resolved to S.T"), messages)
+    }
+
+    @Test
     fun `the last name part follows the quoting rule`() {
         fun target(declaration: String): String {
             val sql = "CREATE TABLE $declaration (ID INT); CREATE TABLE C (A INT REFERENCES S.T (ID));"
@@ -126,6 +147,26 @@ class TableResolutionTest {
                 assertTrue(child.foreignKeys.all { it.targetTable == "T" && it.ambiguousTarget })
                 assertTrue(tables.all { it.comment == null && it.uniqueKeys.isEmpty() })
             }
-        assertEquals(listOf("Table name 'T' is ambiguous: S1.T, S2.T"), warnings)
+        assertEquals(listOf("Knowledge Loss: table name 'T' is ambiguous: S1.T, S2.T"), warnings)
+    }
+
+    @Test
+    fun `an unqualified reference prefers the schema of the referencing table`() {
+        val sql =
+            """
+            CREATE TABLE S1.C (A INT REFERENCES T (ID));
+            CREATE TABLE S2.C (A INT);
+            ALTER TABLE S2.C ADD FOREIGN KEY (A) REFERENCES t (ID);
+            CREATE TABLE T (ID INT);
+            CREATE TABLE S1.T (ID INT);
+            CREATE TABLE S2.T (ID INT);
+            CREATE TABLE C (A INT REFERENCES T (ID));
+            """.trimIndent()
+        val warnings =
+            logMessages(Level.WARNING) {
+                val targets = parser.parse(sql).flatMap { it.foreignKeys }.map { it.targetTable }
+                assertEquals(listOf("S1.T", "S2.T", "T"), targets)
+            }
+        assertEquals(emptyList<String>(), warnings)
     }
 }

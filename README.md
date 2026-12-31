@@ -86,12 +86,15 @@ also be a keyword such as `primary`, except `check`, which jOOQ rejects.
 `ALTER TABLE IF NOT EXISTS` is not valid SQL and is ignored.
 ALTER requires a preceding `CREATE TABLE` in the same file, even with
 `IF EXISTS`. Foreign keys and comments can also refer to later declarations.
-All three use the exact table name first. If one side omits the schema,
+An unqualified foreign key target is first looked up in the schema of the
+referencing table: in `S.C`, `REFERENCES T` targets `S.T` if the file declares it.
+Otherwise, all three use the exact table name first. If one side omits the schema,
 a unique match on the table name alone also works (`T` and `S.T`).
 Different explicit schemas never match. An ALTER only sees the tables
 declared before it: after `CREATE TABLE S.T`, `ALTER TABLE T` targets `S.T`
-even if a later `CREATE TABLE T` is the exact match for foreign keys and
-comments. Ambiguous names trigger one warning listing the candidates.
+even if a later `CREATE TABLE T` is the exact match for comments and for foreign
+keys of other schemas. Each ambiguous name triggers one `Knowledge Loss` warning
+listing the candidates.
 Sashimi skips ambiguous ALTERs and comments and keeps ambiguous references
 as written without generating a stub.
 Foreign keys can reference tables outside the file. A missing or premature

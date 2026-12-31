@@ -11,7 +11,7 @@ internal sealed interface TableResolution {
     /** The name as written, or as declared when the resolution succeeded. */
     val name: Name
 
-    /** A declared table: the exact name, or the unique match on the last part when one side has no schema. */
+    /** A declared table: see [TableDefinitions.resolve] for the order of the rules. */
     data class Declared(
         override val name: Name,
     ) : TableResolution
@@ -30,9 +30,11 @@ internal sealed interface TableResolution {
 /**
  * Collects the `CREATE TABLE` declarations, folds `ALTER TABLE … ADD` constraints into the
  * preceding one, retaining CREATE order, and resolves table names against the declarations
- * known so far. Unique indexes are placed last, once the whole file is read.
+ * known so far. Unique indexes are placed last, once the whole file is read. [skipped] grows as the
+ * file is read: it names the tables that the file creates but that cannot be transcribed.
  */
 internal class TableDefinitions(
+    private val skipped: Set<Name>,
     private val warn: (String) -> Unit,
     private val debug: (String) -> Unit,
 ) {
@@ -82,9 +84,9 @@ internal class TableDefinitions(
 
     /**
      * Adds the unique indexes, once every table and key is known: exports often create the index that backs
-     * a key before the key itself, and such an index adds nothing. Tables in [skipped] are already reported.
+     * a key before the key itself, and such an index adds nothing. Skipped tables are already reported.
      */
-    fun placeIndexes(skipped: Set<Name>) {
+    fun placeIndexes() {
         for ((name, constraints) in indexes) {
             val resolution = resolve(name)
             val target = name.unquotedName().toString()
@@ -104,39 +106,49 @@ internal class TableDefinitions(
         }
     }
 
-    private fun QOM.CreateTable.hasUniqueNamed(index: Constraint): Boolean {
-        val names = `$tableElements`().filterIsInstance<QOM.UniqueKey>().map { it.declaredName() }
-        return index is QOM.UniqueKey && index.declaredName().isNotBlank() && index.declaredName() in names
+    /**
+     * Resolves [name] against the tables declared so far: an unqualified name first in the schema of the
+     * [referencing] table, then an exact match, then a unique match on the last part when one side has no schema.
+     * A skipped table of the [referencing] schema is missing under its full name, never replaced by another one.
+     */
+    fun resolve(
+        name: Name,
+        referencing: Name? = null,
+    ): TableResolution {
+        val sibling = if (name.qualifier() == null) referencing?.qualifier()?.append(name) else null
+        return when {
+            sibling != null && sibling in latestIndex -> declaredAs(sibling, name)
+            sibling != null && sibling in skipped -> TableResolution.Missing(sibling)
+            name in latestIndex -> TableResolution.Declared(name)
+            else -> matchLastPart(name)
+        }
     }
 
-    private fun QOM.CreateTable.hasKeyOn(columns: Set<String>): Boolean {
-        val constraints = `$tableElements`().filterIsInstance<Constraint>()
-        val keys = constraints.filter { it is QOM.PrimaryKey || it is QOM.UniqueKey }
-        return keys.any { it.localColumns() == columns }
+    private fun declaredAs(
+        declared: Name,
+        written: Name,
+    ): TableResolution {
+        reportOnce(debug, "Table name '${written.unquotedName()}' resolved to ${declared.unquotedName()}")
+        return TableResolution.Declared(declared)
     }
 
-    /** Resolves [name] against the tables declared so far: exact match first, then a unique unqualified match. */
-    fun resolve(name: Name): TableResolution {
-        if (name in latestIndex) return TableResolution.Declared(name)
+    private fun matchLastPart(name: Name): TableResolution {
         val candidates =
             latestIndex.keys.filter {
                 it.last() == name.last() && (it.qualifier() == null || name.qualifier() == null)
             }
-        val label = name.unquotedName()
         return when (candidates.size) {
             0 -> {
                 TableResolution.Missing(name)
             }
 
             1 -> {
-                val declared = candidates.single()
-                reportOnce(debug, "Table name '$label' resolved to ${declared.unquotedName()}")
-                TableResolution.Declared(declared)
+                declaredAs(candidates.single(), name)
             }
 
             else -> {
                 val names = candidates.joinToString { it.unquotedName().toString() }
-                reportOnce(warn, "Table name '$label' is ambiguous: $names")
+                reportOnce(warn, "Knowledge Loss: table name '${name.unquotedName()}' is ambiguous: $names")
                 TableResolution.Ambiguous(name)
             }
         }
@@ -193,6 +205,17 @@ internal class TableDefinitions(
         warn("Table '$table': ${constraint.description()} skipped: unknown $noun ${unknown.joinToString()}")
         return true
     }
+}
+
+private fun QOM.CreateTable.hasUniqueNamed(index: Constraint): Boolean {
+    val names = `$tableElements`().filterIsInstance<QOM.UniqueKey>().map { it.declaredName() }
+    return index is QOM.UniqueKey && index.declaredName().isNotBlank() && index.declaredName() in names
+}
+
+private fun QOM.CreateTable.hasKeyOn(columns: Set<String>): Boolean {
+    val constraints = `$tableElements`().filterIsInstance<Constraint>()
+    val keys = constraints.filter { it is QOM.PrimaryKey || it is QOM.UniqueKey }
+    return keys.any { it.localColumns() == columns }
 }
 
 private fun Constraint.localColumns(): Set<String> {
