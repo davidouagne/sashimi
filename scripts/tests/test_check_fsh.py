@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "check-fsh.py"
 spec = importlib.util.spec_from_file_location("check_fsh", SCRIPT)
@@ -27,13 +28,15 @@ if "NOTHING" not in source:
 
 # Prints SUSHI's own summary line. MANY mimics an exit code that wraps around to 0.
 SUSHI = """
-import pathlib, sys
+import pathlib, sys, time
 if sys.argv[1:] == ["--version"]:
     print("SUSHI v9.9.9 (implements FHIR Shorthand specification v3.0.0)")
     sys.exit()
 project = pathlib.Path(sys.argv[2])
 assert (project / "sushi-config.yaml").is_file()
 source = (project / "input/fsh/model.fsh").read_text()
+if "HANG" in source:
+    time.sleep(30)
 if "CRASH" in source:
     sys.exit()
 errors = 256 if "MANY" in source else source.count("BAD")
@@ -89,6 +92,13 @@ class CheckFshTest(unittest.TestCase):
 
     def test_missing_sushi_summary_fails(self):
         self.assertFalse(self.check(crash="CRASH")[0])
+
+    def test_a_hung_command_fails_its_fixture_and_keeps_the_report(self):
+        with mock.patch.object(check_fsh, "TIMEOUT", 3):
+            passed, report = self.check(fine="fine", hung="HANG")
+        self.assertFalse(passed)
+        self.assertIn("| fine | pass |", report)
+        self.assertIn("timed out after 3 seconds", report)
 
     def test_rejected_ddl_fails(self):
         passed, report = self.check(rejected="REJECTED")

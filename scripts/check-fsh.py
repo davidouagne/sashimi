@@ -21,6 +21,7 @@ SUMMARY = re.compile(r"(\d+) Errors?\s+(\d+) Warnings?")
 MESSAGE = re.compile(r"^(?:error|warn) .*(?:\n +(?:File|Line).*)*", re.MULTILINE)
 WORKERS = 4
 TIMEOUT = 300  # seconds, per command
+TIMED_OUT = 124  # same exit code as the timeout command
 
 
 @dataclass
@@ -36,9 +37,12 @@ class Result:
 
 
 def run(command, *args):
-    """Return the exit code and the combined output."""
-    process = subprocess.run([*command, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             encoding="utf-8", errors="replace", timeout=TIMEOUT)
+    """Return the exit code and the combined output. A timeout counts as a failed command."""
+    try:
+        process = subprocess.run([*command, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 encoding="utf-8", errors="replace", timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return TIMED_OUT, f"timed out after {TIMEOUT} seconds"
     return process.returncode, process.stdout
 
 
@@ -100,14 +104,13 @@ def executable(name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path, help="Sashimi runner jar")
-    parser.add_argument("--sushi", default="latest", help="SUSHI version to use (default: %(default)s)")
     args = parser.parse_args()
     if not args.jar.is_file():
         parser.error(f"no such jar: {args.jar}")
     passed, report = check(
         FIXTURES,
         [executable("java"), "-jar", str(args.jar), "transcribe"],
-        [executable("npx"), "--yes", f"fsh-sushi@{args.sushi}"],
+        [executable("npx"), "--yes", "fsh-sushi@latest"],
     )
     sys.stdout.reconfigure(encoding="utf-8")
     print(report)
