@@ -1,4 +1,4 @@
-package fr.aphp.sashimi.parser
+package fr.aphp.sashimi.adapter.jooq
 
 import org.jooq.Name
 import org.jooq.impl.QOM

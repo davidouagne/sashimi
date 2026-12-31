@@ -1,4 +1,4 @@
-package fr.aphp.sashimi.parser
+package fr.aphp.sashimi.adapter.jooq
 
 private val whitespace = Regex("""\s+""")
 

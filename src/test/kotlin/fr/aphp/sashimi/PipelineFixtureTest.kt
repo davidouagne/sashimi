@@ -1,8 +1,8 @@
 package fr.aphp.sashimi
 
+import fr.aphp.sashimi.adapter.fsh.FshWriter
+import fr.aphp.sashimi.adapter.jooq.SqlTableParser
 import fr.aphp.sashimi.domain.mapping.StructureDefinitionMapper
-import fr.aphp.sashimi.parser.SqlTableParser
-import fr.aphp.sashimi.writer.FshWriter
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull

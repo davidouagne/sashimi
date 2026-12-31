@@ -1,7 +1,7 @@
 package fr.aphp.sashimi.domain.mapping
 
 import ca.uhn.fhir.context.FhirContext
-import fr.aphp.sashimi.parser.SqlTableParser
+import fr.aphp.sashimi.adapter.jooq.SqlTableParser
 import org.hl7.fhir.r4.model.Base
 import org.hl7.fhir.r4.model.BooleanType
 import org.hl7.fhir.r4.model.DateTimeType
