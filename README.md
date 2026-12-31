@@ -176,10 +176,6 @@ The FSH generated for a given SQL DDL — the shape, naming, and structure of th
 Logical Models — is **not yet** covered by that guarantee and may change in a minor or
 patch release as the mapping continues to evolve.
 
-## Next steps
-
-- [ ] SUSHI integration to validate the generated FSH
-
 ## License
 
 MIT — see [LICENSE.md](LICENSE.md). Developed by David Ouagne.
