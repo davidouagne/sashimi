@@ -110,12 +110,12 @@ With `ORACLE`, a condition the parser cannot read, such as `REGEXP_COUNT(…) = 
 word for word instead of losing the table. See [the translation rules](docs/adr/0006-translate-check-invariants.md).
 
 In every dialect, Sashimi reads only the statements that describe the stored data:
-`CREATE TABLE`, constraints added by `ALTER TABLE`, `COMMENT ON` a table or column,
-and `CREATE UNIQUE INDEX` (checked, but not transcribed yet). It drops the others:
+`CREATE TABLE`, constraints added by `ALTER TABLE`, `COMMENT ON` a table, column or
+constraint, and `CREATE UNIQUE INDEX`. It drops the others:
 
 - Views, sequences, triggers, user-defined types and `CREATE TABLE … AS SELECT` hold
-  knowledge that a Logical Model cannot carry. So do comments on schemas, indexes and
-  constraints. Each one is reported as a `Knowledge Loss` warning with its line and column.
+  knowledge that a Logical Model cannot carry. So do comments on schemas and
+  indexes. Each one is reported as a `Knowledge Loss` warning with its line and column.
 - Grants, plain indexes, functions, session settings, data and the like are listed
   once per file in an INFO message.
 
@@ -138,8 +138,11 @@ In every dialect, a `CREATE TABLE` or an added constraint keeps only names, type
   after the column list (`TABLESPACE`, `PARTITION BY`, `LOB … STORE AS`…) and any clause
   Sashimi does not know are dropped. One warning per file lists their first keywords.
 
-If parsing a `CREATE UNIQUE INDEX` fails, Sashimi retries once without everything after
-the column list. If the retry fails, it reports the original error.
+A unique index on columns becomes a unique key named after the index, unless a primary key or
+another unique key already covers the same columns. A unique index on an expression, or with a
+`WHERE` condition, becomes an invariant with `Severity: #warning` that documents it.
+`uniqueKeyName` holds one name: when a column belongs to several unique keys, a warning lists
+the others. The comment on a constraint is added to the text of its key element or invariant.
 
 With `ORACLE` or `DEFAULT`, a line containing only `/` also ends a statement
 outside comments and quoted values, as in SQL*Plus exports.

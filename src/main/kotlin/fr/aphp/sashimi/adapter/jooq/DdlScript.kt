@@ -13,19 +13,19 @@ internal class DdlScript(
     private val isOracle: Boolean,
     private val isReadableCheck: (String) -> Boolean,
 ) {
+    /** What a kept statement brings to the tables. */
+    enum class Role { TABLE, ADDED_CONSTRAINTS, UNIQUE_INDEX, COMMENT, CONSTRAINT_COMMENT }
+
     data class Statement(
+        val role: Role,
         val sql: String,
         val offset: Int,
         val table: String?,
-        val checkSources: List<CheckSource>,
-        private val alterPrefixDelta: Int? = null,
-        val createTableName: String? = null,
-        val indexAttributes: TrailingAttributes? = null,
+        val checkSources: List<CheckSource> = emptyList(),
+        private val prefixDelta: Int = 0,
         val commentTarget: String? = null,
     ) {
-        val addsConstraints: Boolean get() = alterPrefixDelta != null
-
-        fun sourceOffset(position: Int): Int = offset + (position - (alterPrefixDelta ?: 0)).coerceAtLeast(0)
+        fun sourceOffset(position: Int): Int = offset + (position - prefixDelta).coerceAtLeast(0)
     }
 
     /** Data Knowledge that Sashimi drops, and where it was. [table] names the table lost with it, if any. */
@@ -128,7 +128,9 @@ internal class DdlScript(
         when {
             word(0) == "ALTER" && word(1) == "TABLE" -> if (table != null) cleanAlterTable(table)
             tokens.createTableStart() != null -> cleanCreateTable(table)
-            else -> cleanOther(table)
+            tokens.createsUniqueIndex() -> cleanUniqueIndex(table)
+            word(2) == "CONSTRAINT" -> cleanComment(table, Role.CONSTRAINT_COMMENT)
+            else -> cleanComment(table, Role.COMMENT)
         }
     }
 
@@ -150,11 +152,11 @@ internal class DdlScript(
         val checks = kept.captureChecks(originalSql, source, isReadableCheck)
         statements.add(
             Statement(
+                role = Role.TABLE,
                 sql = source.substring(start, end),
                 offset = start,
                 table = table?.name,
                 checkSources = checks,
-                createTableName = table?.name,
             ),
         )
     }
@@ -176,30 +178,69 @@ internal class DdlScript(
         val prefix = "CREATE TABLE ${table.name} (x INT, "
         statements.add(
             Statement(
+                role = Role.ADDED_CONSTRAINTS,
                 sql = prefix + source.substring(bodyStart, kept.last().range.last + 1) + ")",
                 offset = start,
                 table = table.name,
                 checkSources = checks,
-                alterPrefixDelta = prefix.length - (bodyStart - start),
+                prefixDelta = prefix.length - (bodyStart - start),
             ),
         )
     }
 
-    /** Reads a CREATE UNIQUE INDEX or a COMMENT ON. */
-    private fun cleanOther(table: TargetTable?) {
-        val isIndex = tokens.createsUniqueIndex()
-        if (isIndex) removeIndexStorage()
+    /** Rewrites a unique index as the constraint it amounts to, so that jOOQ resolves its names in the same way. */
+    private fun cleanUniqueIndex(table: TargetTable?) {
+        val opening = table?.let { tokens.indexKeysStart(it.end) }
+        val closing = opening?.let(tokens::closingParenthesis)
+        // Without keys, jOOQ rejects the statement with its location.
+        if (table == null || closing == null) return cleanComment(table, Role.UNIQUE_INDEX)
         val start = tokens.first().range.first
-        statements.add(
+        val keys = tokens.subList(opening + 1, closing)
+        val attributes = tokens.drop(closing + 1)
+        val where = attributes.topLevel(0).firstOrNull { attributes.word(it) == "WHERE" }
+        ignored.addAll(tokens.subList(table.end, opening).clauseLabels())
+        ignored.addAll(attributes.take(where ?: attributes.size).clauseLabels())
+        val name = tokens.indexName()?.let { "CONSTRAINT $it " }.orEmpty()
+        val prefix = "CREATE TABLE ${table.name} (x INT, $name"
+        val statement = Statement(Role.UNIQUE_INDEX, prefix, start, table.name)
+        if (where == null && keys.areColumns()) {
+            source.keepOnly(keys.columnTokens(), keys)
+            val bodyStart = tokens[opening].range.first
+            val body = "UNIQUE " + source.substring(bodyStart, tokens[closing].range.last + 1)
+            val delta = prefix.length + "UNIQUE ".length - (bodyStart - start)
+            statements.add(statement.copy(sql = "$prefix$body)", prefixDelta = delta))
+        } else {
+            val rows = where?.let { attributes.conditionText(originalSql, it, attributes.size) }
+            val condition = rows?.let { " WHERE $it" }.orEmpty()
+            val text = "UNIQUE (${tokens.conditionText(originalSql, opening, closing)})$condition"
+            val sources = listOf(CheckSource(text, readable = false, isUniqueness = true))
+            statements.add(statement.copy(sql = "${prefix}CHECK ($NEUTRAL_CONDITION))", checkSources = sources))
+        }
+    }
+
+    private fun cleanComment(
+        table: TargetTable?,
+        role: Role,
+    ) {
+        val start = tokens.first().range.first
+        val end = tokens.last().range.last + 1
+        val statement =
             Statement(
-                sql = source.substring(start, tokens.last().range.last + 1),
+                role = role,
+                sql = source.substring(start, end),
                 offset = start,
                 table = table?.name,
-                checkSources = emptyList(),
-                indexAttributes = if (isIndex) tokens.trailingAttributes(table?.end, source) else null,
                 commentTarget = tokens.commentTarget(originalSql),
-            ),
-        )
+            )
+        if (role == Role.CONSTRAINT_COMMENT && table != null) {
+            // jOOQ has no such statement. It reads the constraint as if it were a column of the table.
+            val prefix = "COMMENT ON COLUMN ${table.name}.${tokens[TARGET_AFTER_THREE_KEYWORDS].value} "
+            val textStart = tokens[table.end - 1].range.last + 1
+            val delta = prefix.length - (textStart - start)
+            statements.add(statement.copy(sql = prefix + source.substring(textStart, end), prefixDelta = delta))
+        } else {
+            statements.add(statement)
+        }
     }
 
     private data class TargetTable(
@@ -213,43 +254,23 @@ internal class DdlScript(
             when {
                 createTableStart != null -> createTableStart
                 columnComment || word(2) == "TABLE" -> TARGET_AFTER_THREE_KEYWORDS
+                // COMMENT ON CONSTRAINT name ON table.
+                word(0) == "COMMENT" && word(2) == "CONSTRAINT" -> TARGET_AFTER_THREE_KEYWORDS + 2
                 word(1) == "TABLE" -> 2
                 tokens.createsUniqueIndex() -> tokens.indexOfFirst { it.value.equals("ON", ignoreCase = true) } + 1
                 else -> 0
             }
-        val name = if (word(start - 1) == "TABLE") tokens.skipTableModifiers(start, word(0) == "ALTER") else start
+        val hasModifiers = word(start - 1) in setOf("TABLE", "ON")
+        val name = if (hasModifiers) tokens.skipTableModifiers(start, word(0) == "ALTER") else start
         if (start == 0 || !tokens.isName(name)) return null
         val end = tokens.nameEnd(name)
         val parts = tokens.subList(name, end).joinToString("") { it.value }
         return TargetTable(if (columnComment) parts.substringBeforeLast('.') else parts, end)
     }
 
-    /** Blanks the storage clauses around a WHERE condition, which jOOQ can then read. */
-    private fun removeIndexStorage() {
-        var depth = 0
-        // Names in the CREATE header (including unquoted LOGGING) are never clauses.
-        for (i in tokens.indices.drop(tokens.indexOfFirst { it.value == "(" }.coerceAtLeast(0))) {
-            val word = word(i).orEmpty()
-            if (word == "(") depth++
-            if (word == ")") depth--
-            val end =
-                when {
-                    depth > 0 -> i
-                    word in logging -> i + 1
-                    word == "TABLESPACE" && tokens.isName(i + 1) -> tokens.nameEnd(i + 1)
-                    else -> i
-                }
-            if (end == i) continue
-            ignored.add(word)
-            source.blankRange(tokens[i].range.first..tokens[end - 1].range.last)
-        }
-    }
-
     private fun word(index: Int): String? = tokens.word(index)
 
     private companion object {
-        val logging = setOf("LOGGING", "NOLOGGING")
-
         // Oracle's alternative quoting allows apostrophes inside paired or custom delimiters.
         const val ORACLE_QUOTE =
             """(?is:n?q'(?:\[.*?\]'|\(.*?\)'|\{.*?\}'|<.*?>'|(?<delimiter>[^\s]).*?\k<delimiter>'))"""

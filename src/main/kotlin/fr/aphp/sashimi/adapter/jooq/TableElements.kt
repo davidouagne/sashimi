@@ -53,12 +53,7 @@ internal class TableElements(
             retained.addAll(element)
         }
         if (body.isEmpty()) return body
-        var next = body.first().range.first
-        for (token in retained) {
-            source.blankRange(next until token.range.first)
-            next = token.range.last + 1
-        }
-        source.blankRange(next..body.last().range.last)
+        source.keepOnly(retained, body)
         for (insertion in insertions) {
             source.replace(insertion.offset, insertion.offset + insertion.text.length, insertion.text)
         }
@@ -186,7 +181,7 @@ private val nullEnds = setOf(null, "NULL", ":")
 private fun List<MatchResult>.isDefaultNull() = word(0) == "DEFAULT" && word(1) == "NULL" && word(2) in nullEnds
 
 /** The first keyword of a dropped clause and any constraint state in it, but never its values. */
-private fun List<MatchResult>.clauseLabels(): List<String> =
+internal fun List<MatchResult>.clauseLabels(): List<String> =
     topLevel(0)
         .filter { word(it) in constraintStates || it == 0 && word(it) !in silentWords }
         .map { if (word(it) in labelPrefixes) "${word(it)} ${word(it + 1).orEmpty()}" else word(it).orEmpty() }
@@ -234,7 +229,7 @@ private fun List<MatchResult>.constraintElement(): List<MatchResult>? =
     }
 
 // Quoted values are already single tokens. Commas in keys and CHECK expressions stay inside parentheses.
-private fun List<MatchResult>.commaSeparated(): List<List<MatchResult>> {
+internal fun List<MatchResult>.commaSeparated(): List<List<MatchResult>> {
     val parts = mutableListOf<List<MatchResult>>()
     var depth = 0
     var start = 0
@@ -250,6 +245,20 @@ private fun List<MatchResult>.commaSeparated(): List<List<MatchResult>> {
     }
     if (start < size) parts.add(drop(start))
     return parts.filter { it.isNotEmpty() }
+}
+
+/** Blanks everything in [body] except the [kept] tokens. */
+internal fun StringBuilder.keepOnly(
+    kept: List<MatchResult>,
+    body: List<MatchResult>,
+) {
+    if (body.isEmpty()) return
+    var next = body.first().range.first
+    for (token in kept) {
+        blankRange(next until token.range.first)
+        next = token.range.last + 1
+    }
+    blankRange(next..body.last().range.last)
 }
 
 internal fun StringBuilder.blankRange(range: IntRange) {

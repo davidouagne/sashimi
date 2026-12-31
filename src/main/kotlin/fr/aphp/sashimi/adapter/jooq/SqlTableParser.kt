@@ -8,8 +8,10 @@ import fr.aphp.sashimi.domain.sql.SqlCheckConstraint
 import fr.aphp.sashimi.domain.sql.SqlColumn
 import fr.aphp.sashimi.domain.sql.SqlForeignKey
 import fr.aphp.sashimi.domain.sql.SqlTable
+import fr.aphp.sashimi.domain.sql.SqlUniqueExpression
 import fr.aphp.sashimi.domain.sql.SqlUniqueKey
 import jakarta.enterprise.context.ApplicationScoped
+import org.jooq.Constraint
 import org.jooq.Name
 import org.jooq.Parser
 import org.jooq.Queries
@@ -60,7 +62,6 @@ class SqlTableParser : DdlParser {
 
         val parser = DSL.using(dialect).parser()
         val script = DdlScript(sql, dialect, isOracle) { !isOracle || parser.canReadCondition(it) }
-        val indexAttributes = mutableSetOf<String?>()
         var skipped = false
         val skippedTables = mutableSetOf<Name>()
         val definitions = TableDefinitions(log::warn, log::debug)
@@ -68,28 +69,29 @@ class SqlTableParser : DdlParser {
         script.losses.mapNotNullTo(skippedTables) { loss -> loss.table?.let(parser::parseName) }
         reportDropped(sql, script)
         for (statement in script.statements) {
-            val original = parser.tryParse(statement.sql)
             val parsed =
-                original.getOrNull() ?: statement.indexAttributes?.let { attributes ->
-                    parser.tryParse(statement.sql.take(attributes.start)).getOrNull()?.also {
-                        indexAttributes.add(attributes.keyword)
-                    }
+                parser.tryParse(statement.sql).getOrElse { error ->
+                    logSkipped(sql, statement, error)
+                    skipped = true
+                    val table = statement.table.takeIf { statement.role == DdlScript.Role.TABLE }
+                    table?.let { skippedTables.add(parser.parseName(it)) }
+                    continue
                 }
-            if (parsed == null) {
-                logSkipped(sql, statement, checkNotNull(original.exceptionOrNull()))
-                skipped = true
-                statement.createTableName?.let { skippedTables.add(parser.parseName(it)) }
-                continue
-            }
             for (query in parsed.`$queries`()) {
                 when (query) {
                     is QOM.CreateTable -> definitions.accept(query, statement)
-                    is QOM.CommentOn -> comments.add(query, statement.commentTarget)
+                    is QOM.CommentOn ->
+                        comments.add(
+                            query,
+                            statement.commentTarget,
+                            isConstraint = statement.role == DdlScript.Role.CONSTRAINT_COMMENT,
+                        )
                 }
             }
         }
+        definitions.placeIndexes(skippedTables)
 
-        warnIgnored(script.ignored, indexAttributes)
+        if (script.ignored.isNotEmpty()) log.warn("Ignored Physical Details: ${script.ignored.joinToString()}")
 
         comments.resolveTables(definitions)
         val sourceDialect = dialect.sourceDialect(isOracle)
@@ -120,17 +122,6 @@ class SqlTableParser : DdlParser {
         if (script.discarded.isNotEmpty()) {
             log.info("Discarded statements without Data Knowledge: ${script.discarded.joinToString()}")
         }
-    }
-
-    private fun warnIgnored(
-        clauses: Set<String>,
-        indexAttributes: Set<String?>,
-    ) {
-        val ignored = clauses.toMutableList()
-        // A trailing literal is never printed: it may carry data.
-        val labels = indexAttributes.map { it ?: "unknown" }.sorted()
-        if (labels.isNotEmpty()) ignored.add("index attributes (${labels.joinToString()})")
-        if (ignored.isNotEmpty()) log.warn("Ignored Physical Details: ${ignored.joinToString()}")
     }
 
     private fun logSkipped(
@@ -181,17 +172,15 @@ class SqlTableParser : DdlParser {
                 .flatMap { pk -> pk.`$fields`().map { it.name } }
                 .toSet()
 
-        val foreignKeys = elements.filterIsInstance<QOM.ForeignKey>().map { toSqlForeignKey(it) }
+        val commentOf = { constraint: Constraint ->
+            constraint.`$name`().takeIf { !it.last().isNullOrBlank() }?.let {
+                comments.attachToConstraint(table.qualifiedName, it)
+            }
+        }
+        val (expressions, checks) = checkConstraints.partition { sourceOf(it)?.isUniqueness == true }
+        val foreignKeys = elements.filterIsInstance<QOM.ForeignKey>().map { toSqlForeignKey(it, commentOf(it)) }
 
-        val uniqueKeys: List<SqlUniqueKey> =
-            elements
-                .filterIsInstance<QOM.UniqueKey>()
-                .map { uk ->
-                    SqlUniqueKey(
-                        name = uk.name.takeIf { it.isNotBlank() },
-                        columns = uk.`$fields`().map { it.name },
-                    )
-                }
+        val uniqueKeys = elements.filterIsInstance<QOM.UniqueKey>().map { it.toSqlUniqueKey(commentOf(it)) }
 
         val columns: List<SqlColumn> =
             fields.map { field ->
@@ -213,16 +202,22 @@ class SqlTableParser : DdlParser {
             comment = comments.attachToTable(table.qualifiedName),
             columns = columns,
             primaryKeyColumns = primaryKeyColumns,
+            primaryKeyComment = elements.filterIsInstance<QOM.PrimaryKey>().firstNotNullOfOrNull(commentOf),
             foreignKeys = foreignKeys,
             uniqueKeys = uniqueKeys,
-            checks = checkConstraints.map { toSqlCheck(it) },
+            uniqueExpressions =
+                expressions.map { SqlUniqueExpression(it.name.ifBlank { null }, sourceOf(it)?.text.orEmpty()) },
+            checks = checks.map { toSqlCheck(it, commentOf(it)) },
             notNullColumns = notNullColumns,
             dateIncludesTime = dialect == SourceDialect.ORACLE,
             sourceDialect = dialect,
         )
     }
 
-    private fun TableDefinitions.toSqlCheck(check: QOM.Check): SqlCheckConstraint {
+    private fun TableDefinitions.toSqlCheck(
+        check: QOM.Check,
+        comment: String?,
+    ): SqlCheckConstraint {
         val source = sourceOf(check)
         val opaque = source?.takeUnless { it.readable }
         return SqlCheckConstraint(
@@ -235,19 +230,27 @@ class SqlTableParser : DdlParser {
                 } else {
                     CheckCondition.Unsupported("condition jOOQ cannot read")
                 },
+            comment = comment,
         )
     }
 
-    private fun TableDefinitions.toSqlForeignKey(fk: QOM.ForeignKey): SqlForeignKey {
+    private fun TableDefinitions.toSqlForeignKey(
+        fk: QOM.ForeignKey,
+        comment: String?,
+    ): SqlForeignKey {
         val resolution = resolve(fk.`$referencesTable`().qualifiedName)
         return SqlForeignKey(
             localColumns = fk.`$fields`().map { it.name },
             targetTable = resolution.name.unquotedName().toString(),
             ambiguousTarget = resolution is TableResolution.Ambiguous,
             targetColumns = fk.`$referencesFields`().map { it.unqualifiedName.unquotedName().toString() },
+            comment = comment,
         )
     }
 }
+
+private fun QOM.UniqueKey.toSqlUniqueKey(comment: String?) =
+    SqlUniqueKey(name.takeIf { it.isNotBlank() }, `$fields`().map { it.name }, comment)
 
 /** The 1-based `[line:column]` of [offset]. */
 private fun String.locationOf(offset: Int): String {

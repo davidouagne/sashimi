@@ -104,7 +104,7 @@ class SashimiMainTest {
                 val warnings = logMessages(Level.WARNING) { assertEquals(0, newCommand(input).call()) }
                 assertEquals(
                     listOf(
-                        "Ignored Physical Details: LOB, PARTITION, SEGMENT, TABLESPACE, index attributes (PCTFREE)",
+                        "Ignored Physical Details: LOB, PARTITION, PCTFREE, SEGMENT",
                     ),
                     warnings,
                 )

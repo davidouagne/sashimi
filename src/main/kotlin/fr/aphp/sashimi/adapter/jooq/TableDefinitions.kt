@@ -30,7 +30,7 @@ internal sealed interface TableResolution {
 /**
  * Collects the `CREATE TABLE` declarations, folds `ALTER TABLE … ADD` constraints into the
  * preceding one, retaining CREATE order, and resolves table names against the declarations
- * known so far.
+ * known so far. Unique indexes are placed last, once the whole file is read.
  */
 internal class TableDefinitions(
     private val warn: (String) -> Unit,
@@ -41,6 +41,9 @@ internal class TableDefinitions(
 
     // ALTER appends the same CHECK objects. Equal conditions may have different source spellings.
     private val sources = IdentityHashMap<QOM.Check, CheckSource>()
+
+    // The constraints that unique indexes amount to, with the name of their table.
+    private val indexes = mutableListOf<Pair<Name, List<Constraint>>>()
 
     // One name may be resolved from several statements: report each outcome once.
     private val reported = mutableSetOf<String>()
@@ -60,7 +63,7 @@ internal class TableDefinitions(
         }
         val name = definition.`$table`().qualifiedName
         val target = name.unquotedName().toString()
-        if (!statement.addsConstraints) {
+        if (statement.role == DdlScript.Role.TABLE) {
             latestIndex[name] = declarations.size
             val columns = definition.columnNames()
             val valid =
@@ -70,8 +73,46 @@ internal class TableDefinitions(
             declarations.add(definition.`$tableElements`(valid))
         } else {
             val constraints = definition.`$tableElements`().filterIsInstance<Constraint>()
-            if (constraints.isNotEmpty()) append(name, target, constraints)
+            when {
+                statement.role == DdlScript.Role.UNIQUE_INDEX -> indexes.add(name to constraints)
+                constraints.isNotEmpty() -> append(name, target, constraints)
+            }
         }
+    }
+
+    /**
+     * Adds the unique indexes, once every table and key is known: exports often create the index that backs
+     * a key before the key itself, and such an index adds nothing. Tables in [skipped] are already reported.
+     */
+    fun placeIndexes(skipped: Set<Name>) {
+        for ((name, constraints) in indexes) {
+            val resolution = resolve(name)
+            val target = name.unquotedName().toString()
+            val label = constraints.joinToString { it.declaredName() }.ifEmpty { "without a name" }
+            if (resolution is TableResolution.Declared) {
+                val table = declarations[latestIndex.getValue(resolution.name)]
+                when {
+                    constraints.any { table.hasKeyOn(it.localColumns()) } ->
+                        debug("CREATE UNIQUE INDEX $label only backs a key of '$target'")
+                    constraints.any { table.hasUniqueNamed(it) } ->
+                        warn("CREATE UNIQUE INDEX $label skipped: '$target' has another UNIQUE of that name")
+                    else -> append(name, target, constraints)
+                }
+            } else if (resolution is TableResolution.Missing && name !in skipped) {
+                warn("CREATE UNIQUE INDEX $label skipped: no CREATE TABLE for '$target'")
+            }
+        }
+    }
+
+    private fun QOM.CreateTable.hasUniqueNamed(index: Constraint): Boolean {
+        val names = `$tableElements`().filterIsInstance<QOM.UniqueKey>().map { it.declaredName() }
+        return index is QOM.UniqueKey && index.declaredName().isNotBlank() && index.declaredName() in names
+    }
+
+    private fun QOM.CreateTable.hasKeyOn(columns: Set<String>): Boolean {
+        val constraints = `$tableElements`().filterIsInstance<Constraint>()
+        val keys = constraints.filter { it is QOM.PrimaryKey || it is QOM.UniqueKey }
+        return keys.any { it.localColumns() == columns }
     }
 
     /** Resolves [name] against the tables declared so far: exact match first, then a unique unqualified match. */

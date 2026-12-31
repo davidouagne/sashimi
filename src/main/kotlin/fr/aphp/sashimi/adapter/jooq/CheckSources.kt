@@ -6,13 +6,17 @@ private val whitespace = Regex("""\s+""")
 // Block comments are matched first so that a "--" inside one is kept.
 private val comment = Regex("""(?<block>/\*[\s\S]*?\*/)|(?:--|#)[^\r\n]*""")
 
-/** The [text] of a CHECK condition. Unless it is [readable], jOOQ got [NEUTRAL_CONDITION] in its place. */
+/**
+ * The [text] of a CHECK condition, or of a unique index when [isUniqueness].
+ * Unless it is [readable], jOOQ got [NEUTRAL_CONDITION] in its place.
+ */
 internal data class CheckSource(
     val text: String,
     val readable: Boolean,
+    val isUniqueness: Boolean = false,
 )
 
-private const val NEUTRAL_CONDITION = "1=1"
+internal const val NEUTRAL_CONDITION = "1=1"
 
 /** Replaces [condition] when jOOQ cannot read it, and returns whether it was left as it is. */
 private fun StringBuilder.neutralizeUnlessReadable(
@@ -74,7 +78,8 @@ internal fun List<MatchResult>.closingParenthesis(opening: Int): Int? {
 internal fun List<MatchResult>.groupEnd(opening: Int): Int =
     if (word(opening) == "(") closingParenthesis(opening)?.let { it + 1 } ?: size else opening
 
-private fun List<MatchResult>.conditionText(
+/** The source text between two tokens, whitespace collapsed. [closing] may be the end of the statement. */
+internal fun List<MatchResult>.conditionText(
     sql: String,
     opening: Int,
     closing: Int,
@@ -82,7 +87,7 @@ private fun List<MatchResult>.conditionText(
     buildString {
         var offset = this@conditionText[opening].range.last + 1
         for (index in opening + 1..closing) {
-            val token = this@conditionText[index]
+            val token = this@conditionText.getOrNull(index) ?: break
             val gap = sql.substring(offset, token.range.first)
             append(gap.replace(comment) { it.groups["block"]?.value ?: " " }.replace(whitespace, " "))
             if (index != closing) append(token.value)

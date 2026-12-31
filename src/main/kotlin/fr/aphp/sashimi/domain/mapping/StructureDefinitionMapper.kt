@@ -65,6 +65,24 @@ private fun invariantDescription(
         log.debug("CHECK source unavailable for {}, using rendered SQL", key)
     }
 
+/** The comment on a constraint comes first, on one line, and its SQL stays recognisable. */
+private fun String.withComment(comment: String?): String =
+    if (comment.isNullOrBlank()) this else "${comment.lines().joinToString(" ")} (SQL: $this)"
+
+/** `.uniqueKeyName` holds a single name, so only the first Unique Key of a column is written. */
+private fun uniqueKeyOf(
+    table: SqlTable,
+    column: SqlColumn,
+): SqlUniqueKey? {
+    val keys = table.uniqueKeys.filter { column.name in it.columns }
+    if (keys.size > 1) {
+        val names = keys.map(::uniqueKeyName)
+        val link = "only linked to Unique Key ${names.first()}, not to ${names.drop(1).joinToString()}"
+        log.warn("Table '${table.name}': column ${column.name} is $link")
+    }
+    return keys.firstOrNull()
+}
+
 /**
  * Transforms each [SqlTable] (already fully resolved by
  * the DDL adapter) into a HAPI FHIR R4 [StructureDefinition].
@@ -234,10 +252,13 @@ class StructureDefinitionMapper {
                                 } else {
                                     ElementDefinition.ConstraintSeverity.WARNING
                                 }
-                            human = invariantDescription(key, check.sourceText, normalizedCondition)
+                            human =
+                                invariantDescription(key, check.sourceText, normalizedCondition)
+                                    .withComment(check.comment)
                         },
                     )
                 }
+                addUniqueExpressions(table, seenCheckKeys)
             }
         sd.differential.addElement(rootEl)
 
@@ -247,6 +268,25 @@ class StructureDefinitionMapper {
             buildColumnElements(context, sdName).forEach { sd.differential.addElement(it) }
         }
         return sd
+    }
+
+    /** A uniqueness no column can carry is documented by an Invariant of its own. */
+    private fun ElementDefinition.addUniqueExpressions(
+        table: SqlTable,
+        seenKeys: MutableSet<String>,
+    ) {
+        for (unique in table.uniqueExpressions) {
+            val base = unique.name?.toConstraintKey()?.ifBlank { null } ?: unique.sourceText.toConstraintKey()
+            // An index may legally have the name of a constraint, so a number tells them apart.
+            val key = (sequenceOf(base) + generateSequence(2) { it + 1 }.map { "$base-$it" }).first(seenKeys::add)
+            addConstraint(
+                ElementDefinition.ElementDefinitionConstraintComponent().apply {
+                    this.key = key
+                    severity = ElementDefinition.ConstraintSeverity.WARNING
+                    human = unique.sourceText
+                },
+            )
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -261,6 +301,7 @@ class StructureDefinitionMapper {
         val isPrimaryKey: Boolean,
         val foreignKeys: List<SqlForeignKey>,
         val uniqueKey: SqlUniqueKey?,
+        val primaryKeyComment: String? = null,
     ) {
         val elementName = column.name.toCamelCase()
         val wrapped = isPrimaryKey || foreignKeys.isNotEmpty() || uniqueKey != null || column.precision > 0
@@ -280,7 +321,8 @@ class StructureDefinitionMapper {
                 // here: since the BackboneElement migration (#20/#21), `.fkN.targetColumn` is declared
                 // with no fixed value (see `docs/backbone-element-migration-spec.md`), so it's no longer read.
                 foreignKeys = table.foreignKeys.filter { column.name in it.localColumns },
-                uniqueKey = table.uniqueKeys.firstOrNull { column.name in it.columns },
+                uniqueKey = uniqueKeyOf(table, column),
+                primaryKeyComment = table.primaryKeyComment,
             )
         }
 
@@ -325,12 +367,14 @@ class StructureDefinitionMapper {
         // `.value` and `.fkN.reference` remain without a fixed value: those are per-record data,
         // not schema facts.
         if (context.isPrimaryKey) {
-            elements += createElement("$elementPath.isPrimaryKey", "boolean", texts.primaryKey, BooleanType(true))
+            val text = texts.primaryKey.withComment(context.primaryKeyComment)
+            elements += createElement("$elementPath.isPrimaryKey", "boolean", text, BooleanType(true))
         }
 
         context.uniqueKey?.let {
             val fixedName = StringType(uniqueKeyName(it))
-            elements += createElement("$elementPath.uniqueKeyName", "string", texts.uniqueKey, fixedName)
+            val text = texts.uniqueKey.withComment(it.comment)
+            elements += createElement("$elementPath.uniqueKeyName", "string", text, fixedName)
         }
 
         if (column.precision > 0) {
@@ -443,19 +487,19 @@ class StructureDefinitionMapper {
         lowercase()
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
+}
 
-    /**
-     * Adds [key] to this set of keys already seen within the same table, or throws the exception
-     * from [exception] if it's already there — a pattern shared by CHECK keys (#11) and UNIQUE
-     * names (#15) within a table (see ticket #17; the sdId collision between tables, #14/#16, no
-     * longer throws since the partial success added in #16, and so no longer follows this same shape).
-     */
-    private fun MutableSet<String>.addOrThrow(
-        key: String,
-        exception: () -> MappingValidationException,
-    ) {
-        if (!add(key)) throw exception()
-    }
+/**
+ * Adds [key] to this set of keys already seen within the same table, or throws the exception
+ * from [exception] if it's already there — a pattern shared by CHECK keys (#11) and UNIQUE
+ * names (#15) within a table (see ticket #17; the sdId collision between tables, #14/#16, no
+ * longer throws since the partial success added in #16, and so no longer follows this same shape).
+ */
+private fun MutableSet<String>.addOrThrow(
+    key: String,
+    exception: () -> MappingValidationException,
+) {
+    if (!add(key)) throw exception()
 }
 
 private fun logicalModel(

@@ -17,6 +17,8 @@ data class SqlTable(
     val notNullColumns: Set<String>,
     val dateIncludesTime: Boolean = false,
     val sourceDialect: SourceDialect = SourceDialect.DEFAULT,
+    val uniqueExpressions: List<SqlUniqueExpression> = emptyList(),
+    val primaryKeyComment: String? = null,
 )
 
 /** Pure DDL fact: [nullable] is never merged with [SqlTable.notNullColumns] here. */
@@ -35,11 +37,19 @@ data class SqlForeignKey(
     val targetTable: String,
     val targetColumns: List<String>,
     val ambiguousTarget: Boolean = false,
+    val comment: String? = null,
 )
 
 data class SqlUniqueKey(
     val name: String?,
     val columns: List<String>,
+    val comment: String? = null,
+)
+
+/** A uniqueness that no set of columns can express: a unique index on an expression, or on some rows only. */
+data class SqlUniqueExpression(
+    val name: String?,
+    val sourceText: String,
 )
 
 /**
@@ -52,4 +62,5 @@ data class SqlCheckConstraint(
     val conditionText: String,
     val sourceText: String? = null,
     val condition: CheckCondition = CheckCondition.Unsupported("condition unavailable"),
+    val comment: String? = null,
 )

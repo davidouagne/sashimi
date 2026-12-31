@@ -9,6 +9,7 @@ Description: "Customers; one row each"
 Characteristics: #can-be-target
 
 * obeys customer-email-check
+* obeys customer-lower-email-key
 
 * id 1..1 BackboneElement "Column ID of table PUBLIC.CUSTOMER"
 * id ^definition = "Column ID of table PUBLIC.CUSTOMER."
@@ -20,9 +21,14 @@ Characteristics: #can-be-target
 * id.precision 1..1 integer "Numeric precision"
 * id.precision = 10
 * id.precision ^definition = "Numeric precision of column ID."
-* email 1..1 string "Login address"
-* email ^maxLength = 255
+* email 1..1 BackboneElement "Login address"
 * email ^definition = "Login address"
+* email.value 1..1 string "Value of column EMAIL"
+* email.value ^maxLength = 255
+* email.value ^definition = "Value of column EMAIL."
+* email.uniqueKeyName 1..1 string "Unique key name"
+* email.uniqueKeyName = "CUSTOMER_EMAIL_KEY"
+* email.uniqueKeyName ^definition = "Name of the unique key constraint column EMAIL belongs to."
 * birthDate 0..1 date "Column BIRTH_DATE of table PUBLIC.CUSTOMER"
 * birthDate ^definition = "Column BIRTH_DATE of table PUBLIC.CUSTOMER."
 * updatedAt 0..1 dateTime "Column UPDATED_AT of table PUBLIC.CUSTOMER"
@@ -31,6 +37,11 @@ Characteristics: #can-be-target
 
 Invariant: customer-email-check
 Description: "(email <> '')"
-Expression: "(email != '').empty() or (email != '')"
+Expression: "(email.value != '').empty() or (email.value != '')"
 Severity: #error
+
+
+Invariant: customer-lower-email-key
+Description: "UNIQUE (lower((email)::text)) WHERE (birth_date IS NOT NULL)"
+Severity: #warning
 

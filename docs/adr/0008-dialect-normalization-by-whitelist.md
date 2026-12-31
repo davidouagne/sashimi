@@ -8,7 +8,7 @@ Sashimi transcribes only Data Knowledge (see `CONTEXT.md`). jOOQ's free edition 
 
 For 2.0.0, a Dialect Normalization step rewrites the DDL into standard SQL by keeping only what carries Data Knowledge. All other content is discarded:
 
-- **Statements.** Only `CREATE TABLE`, `ALTER TABLE … ADD` constraint, `COMMENT ON` and `CREATE UNIQUE INDEX` are kept, in every dialect. `COMMENT ON` is read for tables and columns; a comment on a schema, an index or a constraint is a Knowledge Loss until Sashimi can place it.
+- **Statements.** Only `CREATE TABLE`, `ALTER TABLE … ADD` constraint, `COMMENT ON` and `CREATE UNIQUE INDEX` are kept, in every dialect. `COMMENT ON` is read for tables, columns and constraints; a comment on a schema or an index is a Knowledge Loss. A unique index is rewritten as the `UNIQUE` constraint it amounts to, so its names resolve like those of any constraint; on an expression or with a `WHERE` condition, it is documented by an Invariant instead.
 - **Table definitions.** Everything after the column list of a `CREATE TABLE` is dropped. Each column or constraint keeps only its name, type, `NOT NULL`, `CONSTRAINT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES` and `CHECK`. A fact that a dropped clause implies is written in its place: `NOT NULL` for an identity or `DEFAULT ON NULL`, and a text type for a virtual column declared without one.
 - **Oracle only.** Oracle types are rewritten to standard types with an explicit mapping. `CHECK` conditions are captured verbatim before jOOQ sees them, and a condition jOOQ cannot read by itself is replaced with a neutral one. An Oracle-only function can no longer make a table unparseable, and the conditions jOOQ reads are still translated (ADR-0006).
 
