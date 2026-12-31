@@ -1,4 +1,4 @@
-package fr.aphp.sashimi.parser
+package fr.aphp.sashimi.adapter.jooq
 
 /** Text after the closing column-list parenthesis; [keyword] is null when it is not a plain word. */
 internal data class TrailingAttributes(

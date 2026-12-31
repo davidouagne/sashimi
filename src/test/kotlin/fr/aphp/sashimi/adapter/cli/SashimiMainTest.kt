@@ -1,8 +1,11 @@
-package fr.aphp.sashimi
+package fr.aphp.sashimi.adapter.cli
 
+import fr.aphp.sashimi.adapter.fsh.FshFileStore
+import fr.aphp.sashimi.adapter.fsh.FshWriter
+import fr.aphp.sashimi.adapter.jooq.SqlTableParser
+import fr.aphp.sashimi.application.TranscribeDdl
 import fr.aphp.sashimi.domain.mapping.StructureDefinitionMapper
-import fr.aphp.sashimi.parser.SqlTableParser
-import fr.aphp.sashimi.writer.FshWriter
+import fr.aphp.sashimi.logMessages
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -34,7 +37,7 @@ class SashimiMainTest {
         val output = File(dir, "bad\u0000dir").path
         val command = newCommand(input, output)
 
-        val errors = logMessages(Level.SEVERE, TranscribeCommand::class.java) { assertEquals(1, command.call()) }
+        val errors = logMessages(Level.SEVERE, FshFileStore::class.java) { assertEquals(1, command.call()) }
 
         assertTrue(output in errors.single(), errors.toString())
     }
@@ -47,7 +50,7 @@ class SashimiMainTest {
         val output = File(dir, "out").apply { writeText("keep") }
         val command = newCommand(input, output.path)
 
-        val errors = logMessages(Level.SEVERE, TranscribeCommand::class.java) { assertEquals(1, command.call()) }
+        val errors = logMessages(Level.SEVERE, FshFileStore::class.java) { assertEquals(1, command.call()) }
 
         assertTrue(output.path in errors.single(), errors.toString())
         assertTrue("a file with that name already exists" in errors.single(), errors.toString())
@@ -64,7 +67,7 @@ class SashimiMainTest {
 
         val command = newCommand(input)
 
-        val errors = logMessages(Level.SEVERE, TranscribeCommand::class.java) { assertEquals(1, command.call()) }
+        val errors = logMessages(Level.SEVERE, FshFileStore::class.java) { assertEquals(1, command.call()) }
 
         assertTrue(blocked.name in errors.single(), errors.toString())
         assertTrue(File(dir, "StructureDefinition-b.fsh").isFile)
@@ -259,7 +262,7 @@ class SashimiMainTest {
         )
         val existing = File(dir, "StructureDefinition-n.fsh").apply { writeText("manual") }
         val info =
-            logMessages(Level.INFO, TranscribeCommand::class.java) {
+            logMessages(Level.INFO, FshFileStore::class.java) {
                 val warnings =
                     logMessages(Level.WARNING, StructureDefinitionMapper::class.java) {
                         assertEquals(0, newCommand(input).apply { stubMissingTargets = true }.call())
@@ -306,9 +309,7 @@ class SashimiMainTest {
         dialect: String = "DEFAULT",
     ): TranscribeCommand {
         val command = TranscribeCommand()
-        command.sqlTableParser = SqlTableParser()
-        command.structureDefinitionMapper = StructureDefinitionMapper()
-        command.fshWriter = FshWriter()
+        command.transcribeDdl = TranscribeDdl(SqlTableParser(), FshFileStore(FshWriter()))
         command.input = input
         command.output = output
         command.dialect = dialect

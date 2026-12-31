@@ -1,4 +1,4 @@
-package fr.aphp.sashimi.writer
+package fr.aphp.sashimi.adapter.fsh
 
 import fr.aphp.sashimi.domain.mapping.EXT_CHARACTERISTICS
 import jakarta.enterprise.context.ApplicationScoped

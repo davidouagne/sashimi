@@ -11,7 +11,6 @@
     <ID>MaxLineLength:FshWriterTest.kt$FshWriterTest.PrimaryKey$fsh.lines().count { it.trim() == "* colA.isPrimaryKey = true" || it.trim() == "* colB.isPrimaryKey = true" }</ID>
     <ID>MaxLineLength:FshWriterTest.kt$FshWriterTest.TypeMapping$"FSH should map $sqlType to $fhirType (with or without a BackboneElement wrapper)\n\nProduced FSH:\n$fsh"</ID>
     <ID>MaxLineLength:SashimiMain.kt$TranscribeCommand$@CommandLine.Command(name = "transcribe", description = ["Transcribe a SQL DDL file into FHIR StructureDefinitions in FSH format."])</ID>
-    <ID>MaxLineLength:SashimiMain.kt$TranscribeCommand$log.error("Table '${failure.tableName}' skipped: ${failure.exception.message ?: failure.exception.toString()}")</ID>
     <ID>MaxLineLength:StructureDefinitionMapper.kt$StructureDefinitionMapper$*</ID>
     <ID>MaxLineLength:StructureDefinitionMapper.kt$StructureDefinitionMapper$/** Name of a UNIQUE constraint (verbatim if named), or a fallback based on its columns if anonymous (e.g. code -&gt; uq-code). */</ID>
     <ID>MaxLineLength:StructureDefinitionMapper.kt$StructureDefinitionMapper$elements += leafElement("$elementPath.isPrimaryKey", 1, "1", "boolean", "Primary key member", BooleanType(true))</ID>
@@ -21,7 +20,6 @@
     <ID>MaxLineLength:StructureDefinitionMapperTest.kt$StructureDefinitionMapperTest$assertEquals(1, result.failures.size, "A single failure entry was expected for 'person', not a duplicate: ${result.failures}")</ID>
     <ID>MaxLineLength:StructureDefinitionMapperTest.kt$StructureDefinitionMapperTest$assertEquals(3, result.failures.size, "Each table in the group must have its own entry, without duplication: ${result.failures}")</ID>
     <ID>MaxLineLength:StructureDefinitionMapperTest.kt$StructureDefinitionMapperTest$assertEquals(setOf("OS.KERN_FALL", "OS_KERN.FALL", "OS-KERN-FALL"), result.failures.map { it.tableName }.toSet())</ID>
-    <ID>ReturnCount:SashimiMain.kt$TranscribeCommand$override fun call(): Int</ID>
     <ID>TooManyFunctions:FshWriter.kt$FshWriter</ID>
   </CurrentIssues>
 </SmellBaseline>

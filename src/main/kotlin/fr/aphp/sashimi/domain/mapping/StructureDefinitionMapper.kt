@@ -4,7 +4,6 @@ import fr.aphp.sashimi.domain.sql.SqlColumn
 import fr.aphp.sashimi.domain.sql.SqlForeignKey
 import fr.aphp.sashimi.domain.sql.SqlTable
 import fr.aphp.sashimi.domain.sql.SqlUniqueKey
-import jakarta.enterprise.context.ApplicationScoped
 import org.hl7.fhir.r4.model.BooleanType
 import org.hl7.fhir.r4.model.CodeType
 import org.hl7.fhir.r4.model.ElementDefinition
@@ -82,7 +81,6 @@ private fun invariantDescription(
  * | CHECK IS NOT NULL      | reinforces cardinality to min = 1                                    |
  * | Precision/scale        | BackboneElement children `.precision: integer` / `.scale: integer`  |
  */
-@ApplicationScoped
 class StructureDefinitionMapper {
     companion object {
         const val BASE_URL = "https://interop.aphp.fr/fhir/StructureDefinition"

@@ -1,24 +1,13 @@
-package fr.aphp.sashimi
+package fr.aphp.sashimi.adapter.cli
 
-import fr.aphp.sashimi.domain.mapping.StructureDefinitionMapper
-import fr.aphp.sashimi.parser.SqlTableParser
-import fr.aphp.sashimi.writer.FshWriter
+import fr.aphp.sashimi.application.TranscribeDdl
 import io.quarkus.runtime.QuarkusApplication
 import io.quarkus.runtime.annotations.QuarkusMain
 import jakarta.inject.Inject
 import org.eclipse.microprofile.config.ConfigProvider
-import org.hl7.fhir.r4.model.StructureDefinition
 import org.slf4j.LoggerFactory
 import picocli.CommandLine
 import java.io.File
-import java.io.IOException
-import java.nio.file.AccessDeniedException
-import java.nio.file.FileAlreadyExistsException
-import java.nio.file.FileSystemException
-import java.nio.file.Files
-import java.nio.file.InvalidPathException
-import java.nio.file.Path
-import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.util.concurrent.Callable
 
 @QuarkusMain
@@ -113,12 +102,7 @@ class TranscribeCommand : Callable<Int> {
     )
     var help: Boolean = false
 
-    @Inject lateinit var sqlTableParser: SqlTableParser
-
-    // jOOQ
-    @Inject lateinit var structureDefinitionMapper: StructureDefinitionMapper
-
-    @Inject lateinit var fshWriter: FshWriter
+    @Inject lateinit var transcribeDdl: TranscribeDdl
 
     override fun call(): Int {
         if (!input.exists()) {
@@ -127,99 +111,14 @@ class TranscribeCommand : Callable<Int> {
         }
 
         log.info("Parsing SQL: $input (dialect=$dialect)")
-        val (tables, skippedStatements, skippedTables) = sqlTableParser.parseWithDiagnostics(input.readText(), dialect)
-        log.info("${tables.size} table(s) detected")
-
-        val result = structureDefinitionMapper.map(tables)
-
-        result.failures.forEach { failure ->
-            log.error("Table '${failure.tableName}' skipped: ${failure.exception.message ?: failure.exception.toString()}")
-        }
-
-        if (result.successes.isEmpty()) {
-            log.error("No StructureDefinition generated from $input")
-            return 1
-        }
-
-        val outputDir =
-            createOutputDirectory(
-                output.ifEmpty { input.absoluteFile.parent }, // absoluteFile resolves the relative path first
-            ) ?: return 1
-
-        val modelsWritten = result.successes.map { sd -> writeModel(outputDir, sd) }.all { it }
-        val stubsWritten =
-            !stubMissingTargets ||
-                writeStubs(outputDir, structureDefinitionMapper.mapMissingTargets(tables, skippedTables))
-        val allWritten = modelsWritten && stubsWritten
-
-        return if (skippedStatements || result.failures.isNotEmpty() || !allWritten) 1 else 0
+        val request =
+            TranscribeDdl.Request(
+                sql = input.readText(),
+                sourceName = input.toString(),
+                dialectName = dialect,
+                target = output.ifEmpty { input.absoluteFile.parent }, // absoluteFile resolves the relative path first
+                stubMissingTargets = stubMissingTargets,
+            )
+        return if (transcribeDdl.transcribe(request)) 0 else 1
     }
-
-    private fun createOutputDirectory(target: String): Path? {
-        val reason =
-            try {
-                return Files.createDirectories(Path.of(target))
-            } catch (e: IOException) {
-                reasonFor(e)
-            } catch (e: InvalidPathException) {
-                e.reason
-            }
-        log.error("Cannot create output directory: $target ($reason)")
-        return null
-    }
-
-    private fun writeModel(
-        outputDir: Path,
-        sd: StructureDefinition,
-    ): Boolean {
-        val file = outputDir.resolve(fileNameFor(sd))
-        return try {
-            Files.writeString(file, fshWriter.write(sd))
-            log.info("FSH generated: $file")
-            true
-        } catch (e: IOException) {
-            reportWriteFailure(file, e)
-            false
-        }
-    }
-
-    private fun writeStubs(
-        outputDir: Path,
-        stubs: List<StructureDefinition>,
-    ): Boolean {
-        var allWritten = true
-        val written =
-            stubs.mapNotNull { stub ->
-                val file = outputDir.resolve(fileNameFor(stub))
-                try {
-                    Files.writeString(file, fshWriter.write(stub, isStub = true), CREATE_NEW)
-                    file.fileName.toString()
-                } catch (_: FileAlreadyExistsException) {
-                    log.info("Skipping existing stub file: {}", file)
-                    null
-                } catch (e: IOException) {
-                    reportWriteFailure(file, e)
-                    allWritten = false
-                    null
-                }
-            }
-        if (written.isNotEmpty()) log.info("Generated stubs: {}", written.joinToString())
-        return allWritten
-    }
-
-    private fun fileNameFor(sd: StructureDefinition) = "StructureDefinition-${sd.id}.fsh"
-
-    private fun reportWriteFailure(
-        file: Path,
-        e: IOException,
-    ) = log.error("Cannot write FSH file: $file (${reasonFor(e)})")
-
-    // NIO messages often repeat only the path, which the log line already names.
-    private fun reasonFor(e: IOException): String =
-        when (e) {
-            is FileAlreadyExistsException -> "a file with that name already exists"
-            is AccessDeniedException -> "permission denied"
-            is FileSystemException -> e.reason ?: e.javaClass.simpleName
-            else -> e.message ?: e.javaClass.simpleName
-        }
 }

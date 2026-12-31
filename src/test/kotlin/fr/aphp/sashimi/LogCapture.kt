@@ -1,6 +1,6 @@
 package fr.aphp.sashimi
 
-import fr.aphp.sashimi.parser.SqlTableParser
+import fr.aphp.sashimi.adapter.jooq.SqlTableParser
 import org.jboss.logmanager.Logger
 import java.util.logging.Handler
 import java.util.logging.Level

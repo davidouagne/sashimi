@@ -1,7 +1,7 @@
-package fr.aphp.sashimi.writer
+package fr.aphp.sashimi.adapter.fsh
 
+import fr.aphp.sashimi.adapter.jooq.SqlTableParser
 import fr.aphp.sashimi.domain.mapping.StructureDefinitionMapper
-import fr.aphp.sashimi.parser.SqlTableParser
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.DynamicTest.dynamicTest

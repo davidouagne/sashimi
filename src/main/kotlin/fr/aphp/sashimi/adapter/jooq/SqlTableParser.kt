@@ -1,5 +1,7 @@
-package fr.aphp.sashimi.parser
+package fr.aphp.sashimi.adapter.jooq
 
+import fr.aphp.sashimi.application.DdlParser
+import fr.aphp.sashimi.application.ParseResult
 import fr.aphp.sashimi.domain.sql.SourceDialect
 import fr.aphp.sashimi.domain.sql.SqlCheckConstraint
 import fr.aphp.sashimi.domain.sql.SqlColumn
@@ -31,7 +33,7 @@ import org.slf4j.LoggerFactory
  * @return Tables from all successfully parsed statements.
  */
 @ApplicationScoped
-class SqlTableParser {
+class SqlTableParser : DdlParser {
     private val log = LoggerFactory.getLogger(SqlTableParser::class.java)
 
     // Preserve the rendering used by existing anonymous invariant keys (ADR-0005).
@@ -42,16 +44,10 @@ class SqlTableParser {
         dialectName: String = "DEFAULT",
     ): List<SqlTable> = parseWithDiagnostics(sql, dialectName).tables
 
-    data class ParseResult(
-        val tables: List<SqlTable>,
-        val hasSkippedStatements: Boolean,
-        val skippedTables: Set<String> = emptySet(),
-    )
-
     /** Returns the same tables as [parse] and reports whether any statement was skipped after a parse error. */
-    fun parseWithDiagnostics(
+    override fun parseWithDiagnostics(
         sql: String,
-        dialectName: String = "DEFAULT",
+        dialectName: String,
     ): ParseResult {
         val isOracle = dialectName.equals("ORACLE", ignoreCase = true)
         val dialect =

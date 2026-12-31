@@ -1,4 +1,4 @@
-package fr.aphp.sashimi.parser
+package fr.aphp.sashimi.adapter.jooq
 
 import fr.aphp.sashimi.logMessages
 import org.jooq.impl.DSL
