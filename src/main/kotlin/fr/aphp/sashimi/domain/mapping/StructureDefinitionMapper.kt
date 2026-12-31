@@ -459,11 +459,11 @@ class StructureDefinitionMapper {
             "BINARY_INTEGER", "PLS_INTEGER",
             -> "integer"
 
-            "BIGINT", "INT8" -> "integer64"
-
             "NUMBER", "NUMERIC", "DECIMAL",
             "FLOAT", "REAL", "DOUBLE",
             "FLOAT8", "BINARY_FLOAT", "BINARY_DOUBLE",
+            // FHIR R4 has no 64-bit integer.
+            "BIGINT", "INT8",
             -> "decimal"
 
             "DATE" -> if (dateIncludesTime) "dateTime" else "date"

@@ -91,7 +91,9 @@ class FshWriterTest {
                 "VARCHAR(50)" to "string",
                 "INT" to "integer",
                 "INTEGER" to "integer",
-                "BIGINT" to "integer",
+                "BIGINT" to "decimal",
+                "INT8" to "decimal",
+                "BIGSERIAL" to "decimal",
                 "NUMERIC" to "decimal",
                 "DECIMAL" to "decimal",
                 "BOOLEAN" to "boolean",
@@ -104,8 +106,9 @@ class FshWriterTest {
                     // default jOOQ type carries a non-null precision even without an explicit clause in
                     // the DDL — the column is then wrapped, like `a`/`b` in the anonymous-constraints
                     // fixture).
+                    // The text follows the type, so the quote rejects a longer type such as integer64.
                     assertTrue(
-                        fsh.contains("* col 1..1 $fhirType") || fsh.contains("* col.value 1..1 $fhirType"),
+                        listOf("col", "col.value").any { "* $it 1..1 $fhirType \"" in fsh },
                         "FSH should map $sqlType to $fhirType (with or without a BackboneElement wrapper)\n\nProduced FSH:\n$fsh",
                     )
                 }

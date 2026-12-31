@@ -280,9 +280,6 @@ A minor or patch release may still:
 - reword descriptions, such as `short` and `^definition`;
 - fix FSH that SUSHI rejects for FHIR R4, the version that Sashimi targets.
 
-Known issue: a `BIGINT` column becomes `integer64`, a type that exists only from FHIR R5 on. SUSHI rejects such a model
-for R4, so this type may change in a minor or patch release.
-
 ## License
 
 MIT — see [LICENSE.md](LICENSE.md). Developed by David Ouagne.
