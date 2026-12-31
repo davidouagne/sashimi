@@ -26,6 +26,10 @@ For parallel tickets or a shared spec, follow the [worktree guide](docs/agents/w
 
 Before editing, run `git status --short` and agree on who owns shared files. At handover, list the branch, affected files, checks run and remaining dependencies.
 
+## Architecture
+
+The code follows a hexagonal architecture ([ADR-0007](docs/adr/0007-hexagonal-architecture.md)), and `ArchitectureTest` fails on any violation. Fix the dependency rather than relax a rule; changing a rule requires updating the ADR.
+
 ## Before pushing
 
 Run the [Gradle checks](CONTRIBUTING.md#opening-a-pull-request) locally.
