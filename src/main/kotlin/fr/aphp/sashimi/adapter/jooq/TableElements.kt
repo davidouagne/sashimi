@@ -6,6 +6,7 @@ package fr.aphp.sashimi.adapter.jooq
  */
 internal class TableElements(
     private val table: String,
+    private val isOracle: Boolean,
     private val source: StringBuilder,
     private val ignored: MutableSet<String>,
     private val losses: MutableList<DdlScript.Loss>,
@@ -15,7 +16,7 @@ internal class TableElements(
         val text: String,
     )
 
-    // Facts that a dropped clause implied. Its blanked text always leaves enough room for them.
+    // Standard types, and facts that a dropped clause implied. The text they replace always leaves enough room.
     private val insertions = mutableListOf<Insertion>()
 
     /** Keeps the column list held by [body] and returns its remaining tokens. */
@@ -99,6 +100,11 @@ internal class TableElements(
 
     private fun List<MatchResult>.retainColumn(): List<MatchResult> {
         val typeEnd = typeEnd(1)
+        val column = "$table.${first().value}"
+        for (change in if (isOracle) subList(1, typeEnd).oracleTypeChanges(column) else emptyList()) {
+            change.text?.let { insertions.add(Insertion(change.start.range.first, it)) }
+            change.lost?.let { lose(change.start, it) }
+        }
         val retained = subList(0, typeEnd).toMutableList()
         val dropped = mutableListOf<List<MatchResult>>()
         var index = typeEnd
@@ -109,7 +115,7 @@ internal class TableElements(
             // The KEY of UNIQUE KEY is not a primary key.
             index = if (word(end - 1) == "UNIQUE" && word(end) == "KEY") end + 1 else end
         }
-        for (clause in dropped) dropColumnClause(clause, "$table.${first().value}", hasType = typeEnd > 1)
+        for (clause in dropped) dropColumnClause(clause, column, hasType = typeEnd > 1)
         val implied = dropped.firstOrNull { it.impliesNotNull() }
         val mandatory = retained.topLevel(0).any { retained.word(it) == "NOT" }
         if (implied != null && !mandatory) insertions.add(Insertion(implied.first().range.first, "NOT NULL"))

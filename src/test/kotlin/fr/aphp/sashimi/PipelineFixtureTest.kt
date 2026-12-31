@@ -17,7 +17,8 @@ import java.io.File
  * `src/test/resources/fixtures/<case>/` and compares the produced FSH to
  * the `expected.fsh` file by strict text equality. An optional `cleaned.sql` must
  * parse without skips to identical tables. In these cases each additional table
- * also has a reference file named `expected-<id>.fsh`.
+ * also has a reference file named `expected-<id>.fsh`. An optional `dialect.txt`
+ * names the SQL dialect of both files, `DEFAULT` otherwise.
  *
  * To regenerate an `expected.fsh` after an intentional output change:
  * `./gradlew run` (or the built jar) on `input.sql`, review the diff,
@@ -77,12 +78,14 @@ class PipelineFixtureTest {
     private fun assertFixture(caseDir: File) {
         val input = File(caseDir, "input.sql").readText()
         val expected = File(caseDir, "expected.fsh").readText()
+        val dialectFile = File(caseDir, "dialect.txt")
+        val dialect = if (dialectFile.exists()) dialectFile.readText().trim() else "DEFAULT"
 
-        val (tables, skipped) = parser.parseWithDiagnostics(input)
+        val (tables, skipped) = parser.parseWithDiagnostics(input, dialect)
         assertFalse(skipped, "No statement should be skipped in $caseDir/input.sql")
         val cleaned = File(caseDir, "cleaned.sql")
         if (cleaned.exists()) {
-            val reference = parser.parseWithDiagnostics(cleaned.readText())
+            val reference = parser.parseWithDiagnostics(cleaned.readText(), dialect)
             assertFalse(reference.hasSkippedStatements, "No statement should be skipped in $cleaned")
             assertEquals(reference.tables, tables, "All tables must match the hand-cleaned export")
         }

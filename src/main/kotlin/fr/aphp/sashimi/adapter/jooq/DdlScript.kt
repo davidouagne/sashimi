@@ -10,6 +10,7 @@ import org.jooq.SQLDialect
 internal class DdlScript(
     private val originalSql: String,
     dialect: SQLDialect,
+    private val isOracle: Boolean,
 ) {
     data class Statement(
         val sql: String,
@@ -138,7 +139,7 @@ internal class DdlScript(
         var end = tokens.last().range.last + 1
         // Without a column list, jOOQ gets the statement as it is.
         if (table != null && closing != null) {
-            val elements = TableElements(table.name, source, ignored, losses)
+            val elements = TableElements(table.name, isOracle, source, ignored, losses)
             kept = elements.retainColumnList(tokens.subList(opening + 1, closing))
             elements.dropAttributes(tokens.subList(closing + 1, tokens.size))
             end = tokens[closing].range.last + 1
@@ -163,7 +164,7 @@ internal class DdlScript(
             actions.ifEmpty { null }?.discardedAction()?.let { discarded.add(it.label) }
             return
         }
-        val kept = TableElements(table.name, source, ignored, losses).retainConstraints(actions, additions)
+        val kept = TableElements(table.name, isOracle, source, ignored, losses).retainConstraints(actions, additions)
         val start = tokens.first().range.first
         val bodyStart = kept.first().range.first
         // jOOQ exposes constraints only on CREATE TABLE and requires at least one column.
