@@ -1,10 +1,9 @@
-package fr.aphp.sashimi.mapper
+package fr.aphp.sashimi.domain.mapping
 
-import fr.aphp.sashimi.EXT_CHARACTERISTICS
-import fr.aphp.sashimi.parser.SqlColumn
-import fr.aphp.sashimi.parser.SqlForeignKey
-import fr.aphp.sashimi.parser.SqlTable
-import fr.aphp.sashimi.parser.SqlUniqueKey
+import fr.aphp.sashimi.domain.sql.SqlColumn
+import fr.aphp.sashimi.domain.sql.SqlForeignKey
+import fr.aphp.sashimi.domain.sql.SqlTable
+import fr.aphp.sashimi.domain.sql.SqlUniqueKey
 import jakarta.enterprise.context.ApplicationScoped
 import org.hl7.fhir.r4.model.BooleanType
 import org.hl7.fhir.r4.model.CodeType
@@ -69,7 +68,7 @@ private fun invariantDescription(
 
 /**
  * Transforms each [SqlTable] (already fully resolved by
- * [fr.aphp.sashimi.parser.SqlTableParser]) into a HAPI FHIR R4 [StructureDefinition].
+ * the DDL adapter) into a HAPI FHIR R4 [StructureDefinition].
  *
  * | DDL source          | FHIR target                                                          |
  * |----------------------|----------------------------------------------------------------------|

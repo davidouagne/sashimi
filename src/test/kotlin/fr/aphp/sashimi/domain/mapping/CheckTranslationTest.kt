@@ -1,4 +1,4 @@
-package fr.aphp.sashimi.mapper
+package fr.aphp.sashimi.domain.mapping
 
 import ca.uhn.fhir.context.FhirContext
 import fr.aphp.sashimi.parser.SqlTableParser

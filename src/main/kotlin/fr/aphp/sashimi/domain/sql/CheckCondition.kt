@@ -1,4 +1,4 @@
-package fr.aphp.sashimi.parser
+package fr.aphp.sashimi.domain.sql
 
 /** Dialect a table was read in: Oracle DATE keeps its time, and CHECK translation follows dialect rules. */
 enum class SourceDialect { DEFAULT, ORACLE, MYSQL }

@@ -1,5 +1,6 @@
 package fr.aphp.sashimi.parser
 
+import fr.aphp.sashimi.domain.sql.SqlTable
 import fr.aphp.sashimi.logMessages
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue

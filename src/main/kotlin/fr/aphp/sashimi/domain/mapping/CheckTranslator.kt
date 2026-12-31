@@ -1,10 +1,10 @@
-package fr.aphp.sashimi.mapper
+package fr.aphp.sashimi.domain.mapping
 
-import fr.aphp.sashimi.mapper.StructureDefinitionMapper.ColumnContext
-import fr.aphp.sashimi.parser.CheckCondition
-import fr.aphp.sashimi.parser.CheckOperand
-import fr.aphp.sashimi.parser.ComparisonOperator
-import fr.aphp.sashimi.parser.SourceDialect
+import fr.aphp.sashimi.domain.mapping.StructureDefinitionMapper.ColumnContext
+import fr.aphp.sashimi.domain.sql.CheckCondition
+import fr.aphp.sashimi.domain.sql.CheckOperand
+import fr.aphp.sashimi.domain.sql.ComparisonOperator
+import fr.aphp.sashimi.domain.sql.SourceDialect
 
 internal class CheckTranslator(
     private val columns: Map<String, ColumnContext>,
