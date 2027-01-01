@@ -1,0 +1,24 @@
+# Without a known database, a type has its standard meaning, or the one of the only database that has it.
+SMALLINT                -> integer p5
+INTEGER                 -> integer p10
+BIGINT                  -> decimal p19
+BIGINT UNSIGNED         -> decimal p20
+MEDIUMINT               -> integer p7
+MEDIUMINT UNSIGNED      -> integer p8
+INT1                    -> integer p3
+NUMBER(5)               -> decimal p5
+DECIMAL                 -> decimal
+FIXED(5,2)              -> decimal p5 s2
+FLOAT4                  -> decimal
+CHAR                    -> string len1
+NATIONAL VARCHAR(5)     -> string len5
+CHARACTER LARGE OBJECT  -> string
+BINARY LARGE OBJECT     -> base64Binary
+BINARY VARYING(5)       -> base64Binary len8
+BIT VARYING(5)          -> string len5
+UUID                    -> uuid
+RAW(16)                 -> uuid
+RAW(32)                 -> base64Binary len44
+SET('a','b')            -> string
+GEOMETRY                -> string
+VECTOR(3)               -> string

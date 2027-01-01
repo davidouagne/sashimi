@@ -1,0 +1,53 @@
+# https://www.postgresql.org/docs/current/datatype.html
+SMALLINT                       -> integer p5
+INT2                           -> integer p5
+INTEGER                        -> integer p10
+INT4                           -> integer p10
+BIGINT                         -> decimal p19
+INT8                           -> decimal p19
+SMALLSERIAL                    -> integer p5
+SERIAL                         -> integer p10
+BIGSERIAL                      -> decimal p19
+NUMERIC                        -> decimal
+NUMERIC(5,2)                   -> decimal p5 s2
+NUMERIC(3,-2)                  -> decimal p3 s-2
+DECIMAL                        -> decimal
+REAL                           -> decimal
+FLOAT4                         -> decimal
+FLOAT8                         -> decimal
+FLOAT(10)                      -> decimal
+DOUBLE PRECISION               -> decimal
+BOOL                           -> boolean
+DATE                           -> date
+TIMESTAMP                      -> dateTime
+TIMESTAMP(3) WITHOUT TIME ZONE -> dateTime p3
+TIMESTAMPTZ                    -> dateTime
+TIMESTAMP(3) WITH TIME ZONE    -> dateTime p3
+TIME WITH TIME ZONE            -> string
+INTERVAL DAY TO SECOND(3)      -> string
+CHAR                           -> string len1
+CHARACTER(5)                   -> string len5
+BPCHAR                         -> string
+BPCHAR(5)                      -> string len5
+VARCHAR                        -> string
+CHARACTER VARYING(5)           -> string len5
+TEXT                           -> string
+CITEXT                         -> string
+UUID                           -> uuid
+JSONB                          -> string
+XML                            -> string
+BYTEA                          -> base64Binary
+BIT                            -> string len1
+BIT(5)                         -> string len5
+BIT VARYING                    -> string
+BIT VARYING(5)                 -> string len5
+VARBIT(5)                      -> string len5
+INET                           -> string
+INTEGER[]                      -> string
+VARCHAR(5)[]                   -> string
+public.mood                    -> string
+VECTOR(3)                      -> string
+geometry                       -> string
+geometry(Point,4326)           -> string
+public.geometry(Point,4326)    -> string
+geography(Point,4326)          -> string

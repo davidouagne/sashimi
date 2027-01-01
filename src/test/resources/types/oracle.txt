@@ -1,0 +1,43 @@
+# https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/Data-Types.html
+NUMBER                            -> decimal
+NUMBER(5)                         -> decimal p5
+NUMBER(5,2)                       -> decimal p5 s2
+NUMBER(*)                         -> decimal p38
+NUMBER(3,5)                       -> decimal p3 s5
+NUMERIC                           -> decimal p38
+NUMERIC(5,2)                      -> decimal p5 s2
+DECIMAL                           -> decimal p38
+DECIMAL(5,2)                      -> decimal p5 s2
+DEC                               -> decimal p38
+INTEGER                           -> decimal p38
+INT                               -> decimal p38
+SMALLINT                          -> decimal p38
+FLOAT(126)                        -> decimal
+REAL                              -> decimal
+DOUBLE PRECISION                  -> decimal
+BINARY_FLOAT                      -> decimal
+BINARY_DOUBLE                     -> decimal
+BOOLEAN                           -> boolean
+DATE                              -> dateTime
+TIMESTAMP(3)                      -> dateTime p3
+TIMESTAMP(3) WITH TIME ZONE       -> dateTime p3
+TIMESTAMP(9) WITH LOCAL TIME ZONE -> dateTime p9
+INTERVAL DAY(3) TO SECOND(3)      -> string
+CHAR                              -> string len1
+CHAR(5 BYTE)                      -> string len5
+NCHAR                             -> string len1
+VARCHAR2(5 CHAR)                  -> string len5
+NVARCHAR2(5)                      -> string len5
+NATIONAL CHARACTER VARYING(5)     -> string len5
+CLOB                              -> string
+NCLOB                             -> string
+LONG                              -> string
+RAW(16)                           -> base64Binary len24
+RAW(2000)                         -> base64Binary len2668
+LONG RAW                          -> base64Binary
+BLOB                              -> base64Binary
+BFILE                             -> string
+ROWID                             -> string
+XMLTYPE                           -> string
+JSON                              -> string
+MDSYS.SDO_GEOMETRY                -> string

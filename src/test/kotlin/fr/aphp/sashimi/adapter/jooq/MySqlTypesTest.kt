@@ -90,10 +90,23 @@ class MySqlTypesTest {
             unsigned("DECIMAL(5,2) UNSIGNED ZEROFILL", "decimal", 32),
             unsigned("NUMERIC(5,2) UNSIGNED", "decimal", 32),
             unsigned("FLOAT UNSIGNED", "decimal", 25),
-            unsigned("FLOAT(7,4) UNSIGNED", "decimal", 30),
             unsigned("DOUBLE UNSIGNED", "decimal", 26),
             unsigned("DOUBLE PRECISION UNSIGNED", "decimal", 36),
             unsigned("REAL UNSIGNED", "decimal", 24),
+        )
+
+    @TestFactory
+    fun `what a Logical Model cannot say is reported`() =
+        listOf(
+            case(
+                "FLOAT(7,4) UNSIGNED",
+                "decimal",
+                "[1:24]: precision of column T.A is",
+                "[1:30]: UNSIGNED of column T.A is",
+            ),
+            case("ENUM('x','y')", "string", "[1:19]: allowed values of column T.A are"),
+            case("SET('x','y')", "string", "[1:19]: allowed values of column T.A are"),
+            case("GEOMETRY", "string", "[1:19]: type GEOMETRY of column T.A is"),
         )
 
     @TestFactory
