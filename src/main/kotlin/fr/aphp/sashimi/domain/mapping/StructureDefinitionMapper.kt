@@ -93,7 +93,7 @@ private fun uniqueKeyOf(
  * | Column + facts        | BackboneElement ElementDefinition, children `.value`/`.isPrimaryKey`/`.uniqueKeyName`/`.precision`/`.scale`/`.fkN.*` (see `docs/backbone-element-migration-spec.md`) |
  * | NOT NULL              | min = 1                                                               |
  * | NULL                  | min = 0                                                               |
- * | PRIMARY KEY            | BackboneElement child `.isPrimaryKey: boolean`                       |
+ * | PRIMARY KEY            | BackboneElement child `.isPrimaryKey: boolean`, min = 1              |
  * | FOREIGN KEY            | BackboneElement group `.fkN.reference: Reference(target SD)` + `.fkN.targetColumn: string` |
  * | UNIQUE KEY             | BackboneElement child `.uniqueKeyName: string`                       |
  * | CHECK IS NOT NULL      | reinforces cardinality to min = 1                                    |
@@ -309,12 +309,11 @@ class StructureDefinitionMapper {
 
     private fun buildColumnContexts(table: SqlTable): List<ColumnContext> =
         table.columns.map { column ->
-            val forcedNotNull = column.name in table.notNullColumns
             ColumnContext(
                 tableName = table.name,
                 column = column,
                 fhirType = sqlTypeToFhirType(column.sqlType, table.dateIncludesTime),
-                min = if (forcedNotNull || !column.nullable) 1 else 0,
+                min = if (column.name in table.mandatoryColumns) 1 else 0,
                 max = "1",
                 isPrimaryKey = column.name in table.primaryKeyColumns,
                 // The positionally-corresponding target column (see ticket #10) is no longer carried

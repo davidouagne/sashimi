@@ -9,9 +9,9 @@ Description: "Hospital bed"
 Characteristics: #can-be-target
 
 
-* bedId 0..1 BackboneElement "Column BED_ID of table HOSPITAL.BED"
+* bedId 1..1 BackboneElement "Column BED_ID of table HOSPITAL.BED"
 * bedId ^definition = "Column BED_ID of table HOSPITAL.BED."
-* bedId.value 0..1 decimal "Value of column BED_ID"
+* bedId.value 1..1 decimal "Value of column BED_ID"
 * bedId.value ^definition = "Value of column BED_ID."
 * bedId.isPrimaryKey 1..1 boolean "Primary key member"
 * bedId.isPrimaryKey = true
