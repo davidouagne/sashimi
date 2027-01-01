@@ -55,7 +55,7 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 | Unique Key member                      | Backbone Element child `.uniqueKeyName: string` (the resolved constraint name; the first one, with a Knowledge Loss, if the column belongs to several) |
 | Uniqueness on an expression or on some rows | Documentary Invariant |
 | Comment on a constraint | Added to the definition of `.isPrimaryKey`, `.uniqueKeyName` or `.fkN`, or to the Invariant's description |
-| Numeric precision / scale              | Backbone Element children `.precision: integer` / `.scale: integer` (each present only if not 0). Integers get the default precision of their type, such as 10 for `INTEGER`, and `TIMESTAMP(3)` has a precision of 3 |
+| Numeric precision / scale              | Backbone Element children `.precision: integer` / `.scale: integer` (each present only if not 0). Integers get the default precision of their type, such as 10 for `INTEGER`, 19 for `BIGINT` and 20 for `BIGINT UNSIGNED` or MySQL's `SERIAL`, and `TIMESTAMP(3)` has a precision of 3 |
 | Check Constraint                       | Enforced Invariant if translatable, otherwise Documentary Invariant |
 
 ### SQL types

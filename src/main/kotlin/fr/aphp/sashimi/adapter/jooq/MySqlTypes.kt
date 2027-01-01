@@ -9,9 +9,17 @@ private val signs = setOf("SIGNED", "UNSIGNED", "ZEROFILL")
 
 /** Integers whose unsigned values exceed the 32 signed bits of their type. jOOQ must read them as unsigned. */
 private val int32Types = setOf("INT", "INTEGER", "INT4")
-private val integerTypes = int32Types + setOf("TINYINT", "SMALLINT", "INT2", "MEDIUMINT", "BIGINT", "INT8")
+private val int64Types = setOf("BIGINT", "INT8")
+private val integerTypes = int32Types + int64Types + setOf("TINYINT", "SMALLINT", "INT2", "MEDIUMINT")
 private val numberTypes =
     integerTypes + setOf("DECIMAL", "DEC", "NUMERIC", "FLOAT", "FLOAT8", "DOUBLE", "REAL")
+
+/** Digits of 18446744073709551615, the largest 64-bit unsigned integer. */
+private const val UNSIGNED_INT64_PRECISION = 20
+
+/** The precision of this type. In every dialect, jOOQ gives 19 to a BIGINT UNSIGNED, as to a signed BIGINT. */
+internal fun DataType<*>.actualPrecision(): Int =
+    if (typeName.equals("BIGINT UNSIGNED", ignoreCase = true)) UNSIGNED_INT64_PRECISION else precision()
 
 /** What SERIAL stands for, besides a Unique Key. jOOQ reads it as an INT. */
 internal val mySqlSerial: DataType<*> = SQLDataType.BIGINTUNSIGNED.notNull()
@@ -53,15 +61,21 @@ private fun List<MatchResult>.signChanges(column: String): List<TypeChange> {
     val options = filter { it.value.uppercase() in signs }
     // ZEROFILL implies UNSIGNED.
     val unsigned = options.firstOrNull { it.value.uppercase() != "SIGNED" }
-    return options.map { option ->
-        val ignored = "ZEROFILL".takeIf { option.value.uppercase() == it }
-        if (option === unsigned) {
-            val text = if (word(0) in int32Types) "UNSIGNED" else " ".repeat(option.value.length)
-            TypeChange(option, text, "UNSIGNED of column $column is", ignored)
-        } else {
-            option.blanked(ignored)
-        }
-    }
+    val changes = options.map { option -> signChange(option, isUnsigned = option === unsigned, column) }
+    // jOOQ rejects INT8 UNSIGNED, which is too short for BIGINT UNSIGNED. This comes last, to write over the blanks.
+    val isUnsignedInt64 = unsigned != null && word(0) in int64Types
+    return if (isUnsignedInt64) changes + TypeChange(first(), "NUMERIC($UNSIGNED_INT64_PRECISION)") else changes
+}
+
+private fun List<MatchResult>.signChange(
+    option: MatchResult,
+    isUnsigned: Boolean,
+    column: String,
+): TypeChange {
+    val ignored = "ZEROFILL".takeIf { option.value.uppercase() == it }
+    if (!isUnsigned) return option.blanked(ignored)
+    val text = if (word(0) in int32Types) "UNSIGNED" else " ".repeat(option.value.length)
+    return TypeChange(option, text, "UNSIGNED of column $column is", ignored)
 }
 
 private fun MatchResult.blanked(ignored: String? = null) = TypeChange(this, " ".repeat(value.length), ignored = ignored)

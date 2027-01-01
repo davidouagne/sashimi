@@ -195,7 +195,7 @@ class SqlTableParser : DdlParser {
                     name = field.name,
                     sqlType = if (dialect == SourceDialect.ORACLE) typeName.standardTypeName() else typeName,
                     length = dataType.length(),
-                    precision = dataType.precision(),
+                    precision = dataType.actualPrecision(),
                     scale = dataType.scale(),
                     nullable = dataType.nullability().nullable(),
                     comment = comments.attachToColumn(columnName),

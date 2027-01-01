@@ -43,13 +43,13 @@ class MySqlTypesTest {
         return (elements["a.value"] ?: elements.getValue("a")).typeFirstRep.code
     }
 
-    private fun precisionOf(type: String) =
-        parser
-            .parse("CREATE TABLE T (A $type);", "MYSQL")
-            .single()
-            .columns
-            .single()
-            .precision
+    private fun precisionOf(
+        type: String,
+        dialect: String = "MYSQL",
+    ): Int {
+        val columns = parser.parse("CREATE TABLE T (A $type);", dialect).single().columns
+        return columns.single().precision
+    }
 
     private fun case(
         type: String,
@@ -123,6 +123,34 @@ class MySqlTypesTest {
             case("INT8", "decimal"),
         )
 
+    @TestFactory
+    fun `an integer has the precision of its largest value`() =
+        listOf(
+            "BIGINT UNSIGNED" to 20,
+            "BIGINT(20) UNSIGNED ZEROFILL" to 20,
+            "BIGINT ZEROFILL" to 20,
+            "BIGINT /* big */ UNSIGNED" to 20,
+            "INT8 UNSIGNED" to 20,
+            "INT8 ZEROFILL" to 20,
+            "INT8(20) UNSIGNED" to 20,
+            "SERIAL" to 20,
+            "BIGINT" to 19,
+            "BIGINT SIGNED" to 19,
+            "INT8(20)" to 19,
+            "INT UNSIGNED" to 10,
+            "SMALLINT UNSIGNED" to 5,
+            "TINYINT UNSIGNED" to 3,
+        ).map { (type, precision) -> dynamicTest(type) { assertEquals(precision, precisionOf(type)) } }
+
+    @Test
+    fun `a 64-bit unsigned integer has the same precision in the other dialects`() {
+        for (dialect in listOf("DEFAULT", "POSTGRES", "MARIADB")) {
+            assertEquals(20, precisionOf("BIGINT UNSIGNED", dialect), dialect)
+            assertEquals(19, precisionOf("BIGINT", dialect), dialect)
+            assertEquals(10, precisionOf("SERIAL", dialect), dialect)
+        }
+    }
+
     @Test
     fun `an unsigned type keeps its precision, scale and constraints`() {
         val sql = "CREATE TABLE T (A DECIMAL(5,2) UNSIGNED DEFAULT 1 NOT NULL PRIMARY KEY, B INT UNSIGNED NOT NULL);"
@@ -144,8 +172,6 @@ class MySqlTypesTest {
         )
         val loss = "Knowledge Loss at [1:19]: IDENTITY and UNSIGNED of column T.A are not transcribed"
         assertEquals(listOf(loss), warnings)
-        val precisions = listOf("SERIAL", "BIGINT UNSIGNED").map { precisionOf(it) }
-        assertEquals(1, precisions.distinct().size, precisions.toString())
 
         val (postgres, none) = map("SERIAL", "POSTGRES")
         assertEquals("integer", postgres.typeOfA())
