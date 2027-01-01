@@ -467,7 +467,7 @@ class StructureDefinitionMapper {
             -> "decimal"
 
             "DATE" -> if (dateIncludesTime) "dateTime" else "date"
-            "TIMESTAMP" -> "dateTime"
+            "TIMESTAMP", "TIMESTAMP WITH TIME ZONE" -> "dateTime"
             "TIME", "INTERVAL" -> "string"
 
             "UUID", "GUID", "RAW" -> "uuid"

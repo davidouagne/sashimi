@@ -111,6 +111,20 @@ class CheckTranslationTest {
         assertEquals(false, evaluate(check.expression, Row("n" to Row("value" to DecimalType("-1")))))
     }
 
+    @Test
+    fun `a TIMESTAMP WITH TIME ZONE column compares with other dateTime columns`() {
+        val check = constraint("SENT TIMESTAMP WITH TIME ZONE, CREATED TIMESTAMP, CHECK (SENT >= CREATED)")
+        assertEquals("(sent >= created).empty() or (sent >= created)", check.expression)
+        assertEquals(ElementDefinition.ConstraintSeverity.ERROR, check.severity)
+        val created = "created" to DateTimeType("2020-01-01T10:00:00Z")
+
+        fun sent(time: String) = Row("sent" to DateTimeType("2020-01-01T$time:00+01:00"), created)
+
+        // 11:30+01:00 is 10:30Z, and 10:30+01:00 is 09:30Z.
+        assertEquals(true, evaluate(check.expression, sent("11:30")))
+        assertEquals(false, evaluate(check.expression, sent("10:30")))
+    }
+
     @TestFactory
     fun comparisons() =
         listOf(

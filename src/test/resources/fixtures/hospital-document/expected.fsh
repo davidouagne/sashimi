@@ -67,14 +67,14 @@ Characteristics: #can-be-target
 * created.precision ^definition = "Numeric precision of column CREATED."
 * sent 0..1 BackboneElement "Column SENT of table HOSPITAL.DOCUMENT"
 * sent ^definition = "Column SENT of table HOSPITAL.DOCUMENT."
-* sent.value 0..1 string "Value of column SENT"
+* sent.value 0..1 dateTime "Value of column SENT"
 * sent.value ^definition = "Value of column SENT."
 * sent.precision 1..1 integer "Numeric precision"
 * sent.precision = 6
 * sent.precision ^definition = "Numeric precision of column SENT."
 * received 0..1 BackboneElement "Column RECEIVED of table HOSPITAL.DOCUMENT"
 * received ^definition = "Column RECEIVED of table HOSPITAL.DOCUMENT."
-* received.value 0..1 string "Value of column RECEIVED"
+* received.value 0..1 dateTime "Value of column RECEIVED"
 * received.value ^definition = "Value of column RECEIVED."
 * received.precision 1..1 integer "Numeric precision"
 * received.precision = 6

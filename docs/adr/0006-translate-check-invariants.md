@@ -64,3 +64,9 @@ Two dateTime values of different precision, such as `2020-01-01` and
 where SQL would have compared them. Values from one export normally share a
 precision; when they do not, the invariant can accept data the database would
 reject, never the reverse.
+
+`TIMESTAMP` and `TIMESTAMP WITH TIME ZONE` are both dateTime, so they compare.
+SQL reads the value without a time zone in the session time zone, while a FHIR
+dateTime with a time carries an offset that the export chooses. If the two
+differ, the invariant can accept or reject a row where the database does the
+opposite. Export these values with the offset of the database session.
