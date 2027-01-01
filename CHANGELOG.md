@@ -7,8 +7,8 @@
 
 * **parser:** the limits of some types have changed. With ORACLE, INTEGER, INT and SMALLINT become a decimal with a precision of 38. The maxLength of a binary column is now its length in base64. CHAR without a length has a maxLength of 1. Regenerate your models.
 * from 2.0.0 on, the shape of the generated FSH follows semantic versioning. It differs from 1.x for some DDL, for example with unique indexes or Oracle RAW columns, so regenerate your models and review the differences.
-* **parser:** the messages about dropped content have changed. Physical Details move from WARN to INFO, and "Discarded statements without Data Knowledge" is merged into "Ignored Physical Details". Warnings about comments, keys, indexes and ALTER TABLE now start with "Knowledge Loss at
-* **parser:** a clause Sashimi does not know inside a CREATE TABLE no longer causes exit code 1. It is dropped and listed in the "Ignored Physical Details" warning, formerly "Ignored Oracle physical clauses".
+* **parser:** the messages about dropped content have changed. Physical Details move from WARN to INFO, and "Discarded statements without Data Knowledge" is merged into "Ignored Physical Details". Warnings about comments, keys, indexes and ALTER TABLE now start with "Knowledge Loss at [line:column]:". Update any script that reads them.
+* **parser:** a clause Sashimi does not know inside a CREATE TABLE no longer causes exit code 1. It is dropped and listed in the "Ignored Physical Details" line, at level INFO, formerly "Ignored Oracle physical clauses".
 * **parser:** statements Sashimi does not read no longer cause exit code 1, and CREATE TABLE AS SELECT is no longer transcribed. If a script relies on exit code 1 to detect them, check the "Knowledge Loss" warnings instead.
 
 ### Features
