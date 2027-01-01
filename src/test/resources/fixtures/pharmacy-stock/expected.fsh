@@ -18,7 +18,7 @@ Characteristics: #can-be-target
 * id.isPrimaryKey = true
 * id.isPrimaryKey ^definition = "True: column id is a member of the primary key."
 * id.precision 1..1 integer "Numeric precision"
-* id.precision = 19
+* id.precision = 20
 * id.precision ^definition = "Numeric precision of column id."
 * drugId 1..1 BackboneElement "Column drug_id of table pharmacy_stock"
 * drugId ^definition = "Column drug_id of table pharmacy_stock."
@@ -65,7 +65,7 @@ Characteristics: #can-be-target
 * barcode.value 0..1 decimal "Value of column barcode"
 * barcode.value ^definition = "Value of column barcode."
 * barcode.precision 1..1 integer "Numeric precision"
-* barcode.precision = 19
+* barcode.precision = 20
 * barcode.precision ^definition = "Numeric precision of column barcode."
 * legacyCode 0..1 BackboneElement "Column legacy_code of table pharmacy_stock"
 * legacyCode ^definition = "Column legacy_code of table pharmacy_stock."
