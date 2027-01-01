@@ -25,11 +25,11 @@ internal class TableElements(
     fun retainColumnList(body: List<MatchResult>): List<MatchResult> =
         retain(body, body.commaSeparated().map { element -> element.retainElement() })
 
-    /** Keeps only [constraints] among the ALTER TABLE actions held by [body] and returns the remaining tokens. */
-    fun retainConstraints(
+    /** Keeps only [additions] among the ALTER TABLE actions held by [body] and returns the remaining tokens. */
+    fun retainAdditions(
         body: List<MatchResult>,
-        constraints: List<List<MatchResult>>,
-    ): List<MatchResult> = retain(body, constraints.map { it.retainConstraint() })
+        additions: List<List<MatchResult>>,
+    ): List<MatchResult> = retain(body, additions.map { it.retainElement() })
 
     /** Drops what follows the column list. */
     fun dropAttributes(attributes: List<MatchResult>) {
@@ -66,7 +66,7 @@ internal class TableElements(
         val constraint = constraintElement()
         return when {
             constraint != null -> constraint.retainConstraint()
-            word(0) == "CONSTRAINT" || word(0) == "EXCLUDE" && word(1) in setOf("USING", "(") -> dropElement("EXCLUDE")
+            isUnreadConstraint() -> dropElement("EXCLUDE")
             word(0) == "LIKE" -> dropElement("LIKE")
             isPhysicalElement() -> emptyList<MatchResult>().also { ignored.add(word(0).orEmpty()) }
             isName(0) -> retainColumn()
@@ -206,6 +206,10 @@ private fun List<MatchResult>.declaresIndex(): Boolean {
     val name = if (word(0) != "USING" && isName(0)) 1 else 0
     return word(name) == "USING" || word(name) == "(" && isName(name + 1)
 }
+
+/** True for PostgreSQL's EXCLUDE, named or not, on an element that [constraintElement] does not recognize. */
+internal fun List<MatchResult>.isUnreadConstraint(): Boolean =
+    word(0) == "CONSTRAINT" || word(0) == "EXCLUDE" && word(1) in setOf("USING", "(")
 
 /** This element if it declares a constraint of the table, or null for a column. */
 internal fun List<MatchResult>.constraintElement(): List<MatchResult>? =

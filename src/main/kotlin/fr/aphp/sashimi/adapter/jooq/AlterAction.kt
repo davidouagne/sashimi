@@ -10,8 +10,14 @@ internal class AlterAction(
     val offset: Int,
     followsWithoutComma: Boolean,
 ) {
-    /** The constraint that this action adds, or null for any other action. */
-    val constraint: List<MatchResult>? = if (verb == "ADD" && !followsWithoutComma) body.constraintElement() else null
+    private val isRead = verb == "ADD" && !followsWithoutComma
+    private val constraint = if (isRead) body.constraintElement() else null
+
+    /** The column that this action adds, or null for any other action. */
+    val column: AddedColumn? = if (isRead && constraint == null && physicalLabel == null) body.addedColumn() else null
+
+    /** The column or constraint that this action adds, or null for any other action. */
+    val addition: List<MatchResult>? get() = constraint ?: column?.tokens
 
     /** The action and what it changes, such as `DROP COLUMN A`, but never its values. */
     val description: String
@@ -28,7 +34,8 @@ internal class AlterAction(
             val part = body.word(0)
             val isPhysical =
                 when (verb) {
-                    "ADD" -> part in addedParts || body.isPhysicalElement()
+                    // A column may have one of these names: ADD PARTITION INT.
+                    "ADD" -> part in addedParts && body.word(1) !in readableTypes || body.isPhysicalElement()
                     "DROP", "RENAME" -> part in physicalParts
                     "MODIFY" -> part in physicalParts || part in stateParts
                     "ALTER" -> part in physicalParts || part in stateParts || body.setsColumnStorage()
@@ -40,6 +47,32 @@ internal class AlterAction(
             val named = part?.takeIf { it in addedParts || it in physicalParts || it in stateParts }
             return if (isPhysical) discarded("ALTER TABLE", verb, named).label else null
         }
+}
+
+/** A column declared by [tokens] in an ALTER TABLE, [isConditional] with `IF NOT EXISTS`. */
+internal class AddedColumn(
+    val tokens: List<MatchResult>,
+    val isConditional: Boolean,
+) {
+    val range: IntRange get() = tokens.first().range.first..tokens.last().range.last
+}
+
+private fun List<MatchResult>.addedColumn(): AddedColumn? {
+    val start = if (word(0) == "COLUMN") 1 else 0
+    val name = skipTableModifiers(start, inAlter = false)
+    val tokens = drop(name)
+    val isOther = tokens.isPhysicalElement() || tokens.isUnreadConstraint() || tokens.startsOtherAddition()
+    val isColumn = tokens.isName(0) && !isOther
+    return if (isColumn) AddedColumn(tokens, isConditional = name > start) else null
+}
+
+/** What may follow the first word of an addition that is neither a column nor a constraint. */
+private val otherAdditions = mapOf("REF" to "(", "SCOPE" to "FOR", "SYSTEM" to "VERSIONING", "VECTOR" to "INDEX")
+
+/** True for Oracle's constraints on a REF column, MariaDB's versioning and the defaults of SQL Server. */
+private fun List<MatchResult>.startsOtherAddition(): Boolean {
+    val next = otherAdditions[word(0)]
+    return word(0) == "DEFAULT" || next != null && next == word(1)
 }
 
 /** Verbs that change Data Knowledge whatever follows them. */
@@ -86,9 +119,10 @@ private fun List<MatchResult>.withoutSeparators(): List<List<MatchResult>> {
 
 private fun List<MatchResult>.ungrouped(followsWithoutComma: Boolean): List<AlterAction> {
     val verb = word(0).orEmpty()
-    val closing = if (verb in oracleVerbs && word(1) == "(") closingParenthesis(1) else null
+    val opening = if (word(1) == "COLUMN") 2 else 1
+    val closing = if (verb in oracleVerbs && word(opening) == "(") closingParenthesis(opening) else null
     if (closing == null) return listOf(toAction(followsWithoutComma))
-    val elements = subList(2, closing).commaSeparated()
+    val elements = subList(opening + 1, closing).commaSeparated()
     val options = drop(closing + 1)
     return elements.map { AlterAction(verb, it, it.first().range.first, followsWithoutComma) } +
         if (options.isEmpty()) {

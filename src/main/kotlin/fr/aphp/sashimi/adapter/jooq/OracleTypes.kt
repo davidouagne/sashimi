@@ -1,7 +1,7 @@
 package fr.aphp.sashimi.adapter.jooq
 
 /** Oracle and standard types that jOOQ reads with the right meaning, although it has no Oracle parser. */
-private val readableTypes =
+internal val readableTypes =
     setOf(
         "BIGINT",
         "BINARY",

@@ -15,7 +15,7 @@ internal class DdlScript(
     private val isReadableCheck: (String) -> Boolean,
 ) {
     /** What a kept statement brings to the tables. */
-    enum class Role { TABLE, ADDED_CONSTRAINTS, UNIQUE_INDEX, COMMENT, CONSTRAINT_COMMENT }
+    enum class Role { TABLE, ADDITIONS, UNIQUE_INDEX, COMMENT, CONSTRAINT_COMMENT }
 
     data class Statement(
         val role: Role,
@@ -25,7 +25,8 @@ internal class DdlScript(
         val checkSources: List<CheckSource> = emptyList(),
         private val prefixDelta: Int = 0,
         val commentTarget: String? = null,
-        val keyOffsets: Map<String, List<Int>> = emptyMap(),
+        val constraintOffsets: Map<String, List<Int>> = emptyMap(),
+        val addedColumns: List<AddedColumn> = emptyList(),
     ) {
         fun sourceOffset(position: Int): Int = offset + (position - prefixDelta).coerceAtLeast(0)
     }
@@ -164,7 +165,7 @@ internal class DdlScript(
                 offset = start,
                 table = table?.name,
                 checkSources = checks,
-                keyOffsets = columnList.keyOffsets(),
+                constraintOffsets = columnList.constraintOffsets(),
             ),
         )
     }
@@ -177,7 +178,7 @@ internal class DdlScript(
         // PostgreSQL's optional descendant marker: ALTER TABLE [ONLY] name [*].
         val body = tokens.drop(if (word(table.end) == "*") table.end + 1 else table.end)
         val actions = body.alterActions()
-        for (action in actions.filter { it.constraint == null }) {
+        for (action in actions.filter { it.addition == null }) {
             val label = action.physicalLabel
             if (label != null) {
                 physicalDetails.add(label)
@@ -185,24 +186,25 @@ internal class DdlScript(
                 lose(action.offset, "ALTER TABLE ${table.name} ${action.description} is not transcribed")
             }
         }
-        val additions = actions.mapNotNull { it.constraint }
+        val additions = actions.mapNotNull { it.addition }
         if (additions.isEmpty()) return
         val elements = TableElements(table.name, sourceDialect, source, physicalDetails, losses)
-        val kept = elements.retainConstraints(body, additions)
+        val kept = elements.retainAdditions(body, additions)
         val checks = kept.captureChecks(originalSql, source, isReadableCheck)
         val start = tokens.first().range.first
         val bodyStart = kept.first().range.first
-        // jOOQ exposes constraints only on CREATE TABLE and requires at least one column.
-        // TableDefinitions takes only constraints from this temporary declaration.
+        // jOOQ exposes columns and constraints only on CREATE TABLE, and requires at least one column.
+        // TableDefinitions leaves out this first column.
         val prefix = "CREATE TABLE ${table.name} (x INT, "
         statements.add(
             Statement(
-                role = Role.ADDED_CONSTRAINTS,
+                role = Role.ADDITIONS,
                 sql = prefix + source.substring(bodyStart, kept.last().range.last + 1) + ")",
                 offset = start,
                 table = table.name,
                 checkSources = checks,
-                keyOffsets = kept.keyOffsets(),
+                constraintOffsets = kept.constraintOffsets(),
+                addedColumns = actions.mapNotNull { it.column },
                 prefixDelta = prefix.length - (bodyStart - start),
             ),
         )
@@ -316,6 +318,11 @@ internal class DdlScript(
         val oracleToken = Regex("""(?m)(?<separator>;|^\h*/\h*$)|$standard""")
         val mysqlToken = Regex("""(?<separator>;)|(?<comment>$COMMENTS|#[^\r\n]*)|$MYSQL_STRING|$tail""")
     }
+}
+
+/** Withdraws the losses within [column], once the whole column turns out to be lost or redundant. */
+internal fun DdlScript.forgetLossesOf(column: AddedColumn) {
+    losses.removeIf { it.offset in column.range }
 }
 
 internal const val TARGET_AFTER_THREE_KEYWORDS = 3

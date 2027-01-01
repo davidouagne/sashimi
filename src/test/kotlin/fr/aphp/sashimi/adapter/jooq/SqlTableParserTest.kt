@@ -257,11 +257,11 @@ class SqlTableParserTest {
     }
 
     @Test
-    fun `mixed actions retain only supported constraints in file order`() {
+    fun `mixed actions retain only added columns and constraints in file order`() {
         val sql =
             """
             CREATE TABLE t (x INT, y INT);
-            ALTER TABLE t ADD COLUMN ignored INT,
+            ALTER TABLE t ADD COLUMN z INT,
                 ADD CONSTRAINT a CHECK (x IN (1, 2)),
                 DROP COLUMN y,
                 ADD (CONSTRAINT b CHECK (y > 0), CONSTRAINT c UNIQUE (y));
@@ -269,7 +269,7 @@ class SqlTableParserTest {
         val result = parser.parseWithDiagnostics(sql)
         assertFalse(result.hasSkippedStatements)
         val table = result.tables.single()
-        assertEquals(listOf("X", "Y"), table.columns.map { it.name })
+        assertEquals(listOf("X", "Y", "Z"), table.columns.map { it.name })
         assertEquals(listOf("A", "B"), table.checks.map { it.name })
         assertEquals("C", table.uniqueKeys.single().name)
     }
@@ -301,10 +301,10 @@ class SqlTableParserTest {
     }
 
     @Test
-    fun `grouped additions append to existing constraints and ignore column alterations`() {
+    fun `grouped additions append to existing constraints and ignore dropped columns`() {
         val base = "CREATE TABLE t (id INT, code VARCHAR(20), CHECK (id > 0)"
         val keys = "CONSTRAINT pk PRIMARY KEY (id), CONSTRAINT uq UNIQUE (code)"
-        val sql = "$base); ALTER TABLE t ADD extra INT; ALTER TABLE t ADD ($keys); ALTER TABLE t DROP COLUMN code;"
+        val sql = "$base); ALTER TABLE t ADD ($keys); ALTER TABLE t DROP COLUMN code;"
         val expected = parser.parse("$base, $keys);").single()
         assertEquals(expected, parser.parse(sql).single())
     }
@@ -316,14 +316,6 @@ class SqlTableParserTest {
         val result = parser.parseWithDiagnostics(sql, "POSTGRES")
         assertFalse(result.hasSkippedStatements)
         assertEquals(parser.parse(create, "POSTGRES"), result.tables)
-    }
-
-    @Test
-    fun `grouped column additions cannot introduce keys on ignored columns`() {
-        val create = "CREATE TABLE t (id INT);"
-        val result = parser.parseWithDiagnostics("$create ALTER TABLE t ADD (extra INT PRIMARY KEY);")
-        assertFalse(result.hasSkippedStatements)
-        assertEquals(parser.parse(create), result.tables)
     }
 
     @Test
