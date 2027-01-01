@@ -11,12 +11,13 @@ import org.jooq.SQLDialect
 internal class DdlScript(
     private val originalSql: String,
     dialect: SQLDialect,
-    private val sourceDialect: SourceDialect,
+    val sourceDialect: SourceDialect,
     private val isReadableCheck: (String) -> Boolean,
 ) {
     /** What a kept statement brings to the tables. */
     enum class Role { TABLE, ADDITIONS, UNIQUE_INDEX, COMMENT, CONSTRAINT_COMMENT }
 
+    /** [wholeColumns] are the columns that a unique index on an expression or on some rows also names. */
     data class Statement(
         val role: Role,
         val sql: String,
@@ -27,6 +28,7 @@ internal class DdlScript(
         val commentTarget: String? = null,
         val constraintOffsets: Map<String, List<Int>> = emptyMap(),
         val addedColumns: List<AddedColumn> = emptyList(),
+        val wholeColumns: List<String> = emptyList(),
     ) {
         fun sourceOffset(position: Int): Int = offset + (position - prefixDelta).coerceAtLeast(0)
     }
@@ -236,7 +238,8 @@ internal class DdlScript(
             val condition = rows?.let { " WHERE $it" }.orEmpty()
             val text = "UNIQUE (${tokens.conditionText(originalSql, opening, closing)})$condition"
             val sources = listOf(CheckSource(text, readable = false, isUniqueness = true))
-            statements.add(statement.copy(sql = "${prefix}CHECK ($NEUTRAL_CONDITION))", checkSources = sources))
+            val sql = "${prefix}CHECK ($NEUTRAL_CONDITION))"
+            statements.add(statement.copy(sql = sql, checkSources = sources, wholeColumns = keys.wholeColumns()))
         }
     }
 

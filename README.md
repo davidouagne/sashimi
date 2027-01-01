@@ -158,9 +158,12 @@ as written without generating a stub.
 
 ### Unique indexes and constraint comments
 
-A unique index on columns becomes a unique key named after the index, unless a primary key or
-another unique key already covers the same columns. A unique index on an expression, or with a
+A unique index on columns becomes a unique key named after the index, unless another unique key
+already covers the same columns. A unique index on an expression, or with a
 `WHERE` condition, becomes an invariant with `Severity: #warning` that documents it.
+In both cases, an index adds nothing when its columns include the whole primary key, or a unique key
+whose columns are all mandatory: it cannot reject a row that this key accepts. With a nullable column,
+it can, so it is kept. `UNIQUE` constraints are always kept.
 `uniqueKeyName` holds one name: when a column belongs to several unique keys, a `Knowledge Loss`
 warning, without a location, lists the others.
 The comment on a constraint is added to the text of its key element or invariant.

@@ -110,6 +110,157 @@ class UniqueIndexTest {
     }
 
     @Test
+    fun `an index that contains the primary key adds nothing, wherever it stands`() {
+        val index = "CREATE UNIQUE INDEX IX ON S.T (B, A);"
+        val key = "ALTER TABLE S.T ADD CONSTRAINT K PRIMARY KEY (A);"
+        val expected = parser.parse("$create); $key")
+        for (sql in listOf("$create); $index $key", "$create); $key $index", "$index $create); $key")) {
+            assertEquals(expected to emptyList<String>(), parse(sql), sql)
+        }
+    }
+
+    /** The columns of the Unique Keys of table T, by name. */
+    private fun keysOf(
+        sql: String,
+        dialect: String = "DEFAULT",
+    ): Map<String?, List<String>> {
+        val (tables, warnings) = parse(sql, dialect)
+        assertEquals(emptyList<String>(), warnings, sql)
+        return tables.single().uniqueKeys.associate { it.name to it.columns }
+    }
+
+    @Test
+    fun `an index that contains a key of mandatory columns adds nothing`() {
+        val index = "CREATE UNIQUE INDEX IX ON T (B, A);"
+        for (mandatory in listOf("A INT NOT NULL", "A INT CHECK (A IS NOT NULL)")) {
+            assertEquals(
+                mapOf("U" to listOf("A")),
+                keysOf("CREATE TABLE T ($mandatory, B INT, CONSTRAINT U UNIQUE (A)); $index"),
+                mandatory,
+            )
+        }
+        val keys = "A INT, B INT, C INT, CONSTRAINT P PRIMARY KEY (A, C), CONSTRAINT U UNIQUE (A)"
+        assertEquals(mapOf("U" to listOf("A")), keysOf("CREATE TABLE T ($keys); $index"))
+    }
+
+    @Test
+    fun `an index that contains a key with a nullable column is a Unique Key`() {
+        val table = "CREATE TABLE T (A INT, B INT NOT NULL, C INT, CONSTRAINT U UNIQUE (A, B));"
+        assertEquals(
+            mapOf("U" to listOf("A", "B"), "IX" to listOf("A", "B", "C")),
+            keysOf("$table CREATE UNIQUE INDEX IX ON T (A, B, C);"),
+        )
+    }
+
+    @Test
+    fun `a UNIQUE constraint that contains the primary key is a Unique Key`() {
+        val sql = "CREATE TABLE T (A INT PRIMARY KEY, B INT, CONSTRAINT U UNIQUE (A, B));"
+        assertEquals(mapOf("U" to listOf("A", "B")), keysOf(sql))
+    }
+
+    @Test
+    fun `an index makes a wider one redundant in any order`() {
+        val table = "CREATE TABLE T (A INT NOT NULL, B INT NOT NULL);"
+        val narrow = "CREATE UNIQUE INDEX I1 ON T (A);"
+        val wide = "CREATE UNIQUE INDEX I2 ON T (A, B);"
+        for (sql in listOf("$table $narrow $wide", "$table $wide $narrow")) {
+            assertEquals(mapOf("I1" to listOf("A")), keysOf(sql), sql)
+        }
+        val same = "CREATE UNIQUE INDEX I3 ON T (B, A);"
+        assertEquals(mapOf("I2" to listOf("A", "B")), keysOf("$table $wide $same"))
+    }
+
+    @TestFactory
+    fun `an index on an expression or on some rows adds nothing when its columns contain a key`() =
+        listOf(
+            "(A, UPPER(B))" to false,
+            "(UPPER(B), \"A\" DESC)" to false,
+            "(A, B) WHERE B > 0" to false,
+            "(A) WHERE B > 0" to false,
+            "(B, N, UPPER(B))" to false,
+            "(UPPER(A))" to true,
+            "(A(10), N)" to true,
+            "(N, UPPER(B))" to true,
+            "(N) WHERE B > 0" to true,
+        ).map { (keys, isKept) ->
+            dynamicTest(keys) {
+                val columns = "A INT PRIMARY KEY, B INT NOT NULL, N INT, CONSTRAINT U UNIQUE (N)"
+                val narrow = "CREATE UNIQUE INDEX I1 ON T (B);"
+                for (dialect in listOf("DEFAULT", "ORACLE")) {
+                    val sql = "CREATE TABLE T ($columns); CREATE UNIQUE INDEX IX ON T $keys; $narrow"
+                    val (tables, warnings) = parse(sql, dialect)
+                    val table = tables.single()
+                    assertEquals(if (isKept) listOf("IX") else emptyList(), table.uniqueExpressions.map { it.name })
+                    assertEquals(listOf("U", "I1"), table.uniqueKeys.map { it.name })
+                    assertEquals(emptyList<String>(), warnings)
+                }
+            }
+        }
+
+    @Test
+    fun `columns named like keywords never cost an index on an expression`() {
+        val names = listOf("LEVEL", "ROWNUM", "PRIOR", "NOT", "EXISTS", "UNIQUE", "ARRAY", "DATE", "\"level\"")
+        for (dialect in listOf("DEFAULT", "ORACLE", "POSTGRES", "MYSQL")) {
+            for (name in names) {
+                val sql = "$create); CREATE UNIQUE INDEX IX ON S.T ($name, UPPER(B));"
+                val (tables, warnings) = parse(sql, dialect)
+                assertEquals(1, tables.single().uniqueExpressions.size, "$dialect $name")
+                assertEquals(emptyList<String>(), warnings, "$dialect $name")
+            }
+        }
+    }
+
+    @Test
+    fun `an index that contains a key and an unknown column is reported`() {
+        val (tables, warnings) =
+            parse("CREATE TABLE T (A INT PRIMARY KEY);\nCREATE UNIQUE INDEX IX ON T (A, NOPE);")
+        assertEquals(emptyList<SqlUniqueKey>(), tables.single().uniqueKeys)
+        assertEquals(
+            listOf("Knowledge Loss at [2:1]: Table 'T': UNIQUE IX skipped: unknown column NOPE"),
+            warnings,
+        )
+    }
+
+    @Test
+    fun `an index on an expression makes no other one redundant`() {
+        val table = "CREATE TABLE T (A INT NOT NULL, B INT);"
+        for (keys in listOf("(A) WHERE B > 0", "(A, UPPER(B))")) {
+            val sql = "$table CREATE UNIQUE INDEX I1 ON T $keys; CREATE UNIQUE INDEX I2 ON T (A, B);"
+            val parsed = parse(sql).first.single()
+            assertEquals(listOf("I1"), parsed.uniqueExpressions.map { it.name }, sql)
+            assertEquals(listOf("I2"), parsed.uniqueKeys.map { it.name }, sql)
+        }
+    }
+
+    @Test
+    fun `an index that is not transcribed makes no other one redundant`() {
+        val sql =
+            """
+            CREATE TABLE T (A INT NOT NULL, B INT NOT NULL, C INT, CONSTRAINT U UNIQUE (C));
+            CREATE UNIQUE INDEX U ON T (A);
+            CREATE UNIQUE INDEX IX ON T (A, B);
+            """.trimIndent()
+        val (tables, warnings) = parse(sql)
+        assertEquals(listOf("U", "IX"), tables.single().uniqueKeys.map { it.name })
+        assertEquals(
+            listOf("Knowledge Loss at [2:1]: CREATE UNIQUE INDEX U skipped: 'T' has another UNIQUE of that name"),
+            warnings,
+        )
+    }
+
+    @Test
+    fun `a MySQL SERIAL column makes a wider index redundant`() {
+        val table = "CREATE TABLE T (A SERIAL, B INT);"
+
+        fun keys(index: String): List<SqlUniqueKey> {
+            val sql = "$table CREATE UNIQUE INDEX IX ON T ($index);"
+            return parser.parse(sql, "MYSQL").single().uniqueKeys
+        }
+        assertEquals(listOf(SqlUniqueKey(null, listOf("A"))), keys("B, A"))
+        assertEquals(listOf(SqlUniqueKey("IX", listOf("A"))), keys("A"))
+    }
+
+    @Test
     fun `an index that cannot be placed is reported`() {
         val sql =
             """

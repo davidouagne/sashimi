@@ -46,13 +46,6 @@ internal class TableDefinitions(
 
     private val offsets = ConstraintOffsets()
 
-    /** The [constraints] that a unique index on [table] amounts to. */
-    private class UniqueIndex(
-        val table: Name,
-        val constraints: List<Constraint>,
-        val offset: Int,
-    )
-
     private val indexes = mutableListOf<UniqueIndex>()
 
     /** A column that an ALTER TABLE adds: its [field] as jOOQ reads it, and its [declaration] in the file. */
@@ -80,6 +73,7 @@ internal class TableDefinitions(
     fun accept(
         definition: QOM.CreateTable,
         statement: DdlScript.Statement,
+        wholeColumns: List<String>,
     ) {
         val checks = definition.`$tableElements`().filterIsInstance<QOM.Check>()
         // A count mismatch makes positional matching unsafe. Leave the rendering as fallback.
@@ -101,7 +95,7 @@ internal class TableDefinitions(
         } else {
             when {
                 statement.role == DdlScript.Role.UNIQUE_INDEX ->
-                    indexes.add(UniqueIndex(name, constraints, statement.offset))
+                    indexes.add(UniqueIndex(name, statement.offset, constraints, wholeColumns))
                 else -> {
                     // The first column only makes the statement readable, see DdlScript.
                     val columns = definition.columns().drop(1).zip(statement.addedColumns, ::ColumnAddition)
@@ -113,28 +107,29 @@ internal class TableDefinitions(
 
     /**
      * Adds the unique indexes, once every table and key is known: exports often create the index that backs
-     * a key before the key itself, and such an index adds nothing. Skipped tables are already reported.
+     * a key before the key itself, and an index adds nothing when a key implies its uniqueness.
+     * Skipped tables are already reported.
      */
     fun placeIndexes() {
-        for (index in indexes) {
-            val name = index.table
-            val constraints = index.constraints
-            val resolution = resolve(name, index.offset)
-            val target = name.unquotedName().toString()
-            val label = constraints.joinToString { it.declaredName() }.ifEmpty { "without a name" }
-            if (resolution is TableResolution.Declared) {
-                val table = declarations[latestIndex.getValue(resolution.name)]
+        val resolved = indexes.map { it to resolve(it.table, it.offset) }
+        for ((index, resolution) in resolved) {
+            val table = latestIndex[resolution.name]?.let(declarations::get)
+            val target = index.table.unquotedName()
+            val label = index.constraints.joinToString { it.declaredName() }.ifEmpty { "without a name" }
+            if (resolution is TableResolution.Declared && table != null) {
+                val sameTable = resolved.filter { it.second == resolution }.map { it.first }
+                // An index placed by a previous iteration is now one of the keys of the table.
                 when {
-                    constraints.any { table.hasKeyOn(it.localColumns()) } ->
-                        debug("CREATE UNIQUE INDEX $label only backs a key of '$target'")
-                    constraints.any { table.hasUniqueNamed(it) } ->
+                    sameTable.keysOf(table, script.sourceDialect).imply(index) ->
+                        debug("CREATE UNIQUE INDEX $label adds nothing to the keys of '$target'")
+                    index.hasNameOfUniqueIn(table) ->
                         script.lose(
                             index.offset,
                             "CREATE UNIQUE INDEX $label skipped: '$target' has another UNIQUE of that name",
                         )
-                    else -> append(name, Additions(constraints, index.offset))
+                    else -> append(index.table, Additions(index.constraints, index.offset))
                 }
-            } else if (resolution is TableResolution.Missing && name !in skipped) {
+            } else if (resolution is TableResolution.Missing && index.table !in skipped) {
                 script.lose(index.offset, "CREATE UNIQUE INDEX $label skipped: no CREATE TABLE for '$target'")
             }
         }
@@ -259,32 +254,6 @@ internal class TableDefinitions(
     }
 }
 
-private fun QOM.CreateTable.columns(): List<TableField<*, *>> = `$tableElements`().filterIsInstance<TableField<*, *>>()
-
-private fun QOM.CreateTable.columnNames(): Set<String> = columns().mapTo(mutableSetOf()) { it.name }
-
-private fun QOM.CreateTable.hasUniqueNamed(index: Constraint): Boolean {
-    val names = `$tableElements`().filterIsInstance<QOM.UniqueKey>().map { it.declaredName() }
-    return index is QOM.UniqueKey && index.declaredName().isNotBlank() && index.declaredName() in names
-}
-
-private fun QOM.CreateTable.hasKeyOn(columns: Set<String>): Boolean {
-    val constraints = `$tableElements`().filterIsInstance<Constraint>()
-    val keys = constraints.filter { it is QOM.PrimaryKey || it is QOM.UniqueKey }
-    return keys.any { it.localColumns() == columns }
-}
-
-private fun Constraint.localColumns(): Set<String> {
-    val fields =
-        when (this) {
-            is QOM.PrimaryKey -> `$fields`()
-            is QOM.UniqueKey -> `$fields`()
-            is QOM.ForeignKey -> `$fields`()
-            else -> emptyList()
-        }
-    return fields.mapTo(linkedSetOf()) { it.name }
-}
-
 internal fun Constraint.kind(): String =
     when (this) {
         is QOM.PrimaryKey -> "PRIMARY KEY"
@@ -294,7 +263,7 @@ internal fun Constraint.kind(): String =
         else -> "constraint"
     }
 
-private fun Constraint.declaredName(): String = `$name`().last().orEmpty()
+internal fun Constraint.declaredName(): String = `$name`().last().orEmpty()
 
 /** The constraint's name, or its kind when it is anonymous. */
 private fun Constraint.label(): String = declaredName().ifBlank { kind() }
