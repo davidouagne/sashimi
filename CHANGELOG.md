@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.1](https://github.com/davidouagne/sashimi/compare/v2.0.0...v2.0.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **mapper:** make primary key columns mandatory ([867f411](https://github.com/davidouagne/sashimi/commit/867f4113cbd3825f2f2ca94c821bbc526daa67f4)), refs [#206](https://github.com/davidouagne/sashimi/issues/206)
+* **parser:** skip unique indexes that a key already implies ([db9eca9](https://github.com/davidouagne/sashimi/commit/db9eca9194a805f383fae6eb9a6e738bdc9d83ea)), refs [#205](https://github.com/davidouagne/sashimi/issues/205)
+
 ## [2.0.0](https://github.com/davidouagne/sashimi/compare/v1.1.0...v2.0.0) (2027-01-01)
 
 
