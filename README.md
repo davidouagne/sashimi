@@ -115,6 +115,7 @@ In every dialect, a `CREATE TABLE` and an added column or constraint keep only n
   table with `LIKE` or `INHERITS` are each reported as a `Knowledge Loss`. The virtual
   or identity column itself is kept, and an identity column stays mandatory. A virtual column
   declared without a type becomes text.
+- The columns of a primary key are mandatory (`1..1`), even without `NOT NULL`.
 - Storage options, constraint states, `USING INDEX`, `ON DELETE`, inline indexes, everything
   after the column list (`TABLESPACE`, `PARTITION BY`, `LOB … STORE AS`…) and any clause
   Sashimi does not know are dropped.

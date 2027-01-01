@@ -19,9 +19,20 @@ data class SqlTable(
     val sourceDialect: SourceDialect = SourceDialect.DEFAULT,
     val uniqueExpressions: List<SqlUniqueExpression> = emptyList(),
     val primaryKeyComment: String? = null,
-)
+) {
+    /** The columns that never hold NULL, see [columnsNeverNull]. */
+    val mandatoryColumns: Set<String> =
+        columnsNeverNull(columns.filterNot { it.nullable }.map { it.name }, notNullColumns, primaryKeyColumns)
+}
 
-/** Pure DDL fact: [nullable] is never merged with [SqlTable.notNullColumns] here. */
+/** A column is mandatory when it is [notNull], [forced] by a CHECK, or a member of the [primaryKey]. */
+fun columnsNeverNull(
+    notNull: Collection<String>,
+    forced: Collection<String>,
+    primaryKey: Collection<String>,
+): Set<String> = notNull.toSet() + forced + primaryKey
+
+/** Pure DDL fact: [nullable] is never merged here with the other reasons of [SqlTable.mandatoryColumns]. */
 data class SqlColumn(
     val name: String,
     val sqlType: String,

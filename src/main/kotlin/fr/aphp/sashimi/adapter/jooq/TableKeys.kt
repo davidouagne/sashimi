@@ -1,6 +1,7 @@
 package fr.aphp.sashimi.adapter.jooq
 
 import fr.aphp.sashimi.domain.sql.SourceDialect
+import fr.aphp.sashimi.domain.sql.columnsNeverNull
 import org.jooq.Constraint
 import org.jooq.Name
 import org.jooq.TableField
@@ -74,11 +75,11 @@ internal class TableKeys(
     }
 }
 
-/** The columns whose elements are mandatory in the Logical Model, or that belong to the primary key. */
+/** The columns whose elements are mandatory in the Logical Model, except MySQL SERIAL ones. */
 private fun QOM.CreateTable.mandatoryColumns(): Set<String> {
     val notNull = columns().filterNot { it.dataType.nullability().nullable() }.map { it.name }
     val primaryKey = `$tableElements`().filterIsInstance<QOM.PrimaryKey>().flatMap { it.localColumns() }
-    return notNullColumns() + notNull + primaryKey
+    return columnsNeverNull(notNull, notNullColumns(), primaryKey)
 }
 
 /** The columns that a CHECK of the form `column IS NOT NULL` makes mandatory. */
