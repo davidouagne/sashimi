@@ -89,7 +89,7 @@ dialect. A clause that Sashimi does not know is dropped, instead of making the w
 ### Statements
 
 In every dialect, Sashimi reads only the statements that describe the stored data:
-`CREATE TABLE`, constraints added by `ALTER TABLE`, `COMMENT ON` a table, column or
+`CREATE TABLE`, columns and constraints added by `ALTER TABLE`, `COMMENT ON` a table, column or
 constraint, and `CREATE UNIQUE INDEX`. It drops the others:
 
 - Views, sequences, triggers, user-defined types, `RENAME` and `CREATE TABLE … AS SELECT` hold
@@ -107,7 +107,7 @@ outside comments and quoted values, as in SQL*Plus exports.
 
 ### Table definitions
 
-In every dialect, a `CREATE TABLE` or an added constraint keeps only names, types,
+In every dialect, a `CREATE TABLE` and an added column or constraint keep only names, types,
 `NOT NULL`, `CONSTRAINT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES` and `CHECK`:
 
 - `DEFAULT` values, virtual column expressions, identity generation, MySQL inline comments
@@ -119,21 +119,26 @@ In every dialect, a `CREATE TABLE` or an added constraint keeps only names, type
   after the column list (`TABLESPACE`, `PARTITION BY`, `LOB … STORE AS`…) and any clause
   Sashimi does not know are dropped.
 
-### Constraints added by `ALTER TABLE`
+### Columns and constraints added by `ALTER TABLE`
 
-Sashimi applies `ALTER TABLE … ADD [CONSTRAINT name] …` for `PRIMARY KEY`,
+Sashimi applies `ALTER TABLE … ADD [COLUMN] [IF NOT EXISTS] name type …` with the rules of a
+`CREATE TABLE` column. Added columns come last, even with MySQL's `FIRST` or `AFTER`. A column that
+the table already has keeps its first definition, and the second one is a `Knowledge Loss`, except
+with `IF NOT EXISTS`.
+
+It also applies `ALTER TABLE … ADD [CONSTRAINT name] …` for `PRIMARY KEY`,
 `UNIQUE`, `FOREIGN KEY` and `CHECK` in file order, including grouped
-`ADD (CONSTRAINT …, CONSTRAINT …)` and comma-separated `ADD …, ADD …`
-actions. PostgreSQL exports can use `ALTER TABLE [IF EXISTS] [ONLY] name [*]`.
+`ADD (…, …)` and comma-separated `ADD …, ADD …` actions. Within one statement,
+columns are added before constraints. PostgreSQL exports can use `ALTER TABLE [IF EXISTS] [ONLY] name [*]`.
 MySQL's `ADD CONSTRAINT` may omit the constraint name. A constraint name can
 also be a keyword such as `primary`, except `check`, which jOOQ rejects.
 `ALTER TABLE IF NOT EXISTS` is not valid SQL: it is not applied, and is reported as a `Knowledge Loss`.
 Foreign keys can reference tables outside the file. An ALTER with a missing or
 premature target and a second primary key are each reported as a `Knowledge Loss`.
 So is any other ALTER TABLE action that changes columns, constraints or names, such as
-`ADD` or `MODIFY` on a column, `DROP` or `RENAME`: Sashimi does not apply it.
+`MODIFY`, `DROP` or `RENAME`: Sashimi does not apply it.
 Actions on storage, partitions or constraint states are Physical Details.
-An `ADD CONSTRAINT` that follows another action without a comma is a `Knowledge Loss` too.
+An `ADD` that follows another action without a comma is a `Knowledge Loss` too.
 
 ### Table names
 

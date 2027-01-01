@@ -3,8 +3,8 @@ package fr.aphp.sashimi.adapter.jooq
 import org.jooq.Constraint
 import java.util.IdentityHashMap
 
-/** Where the keys of a kept statement are written, by first keyword: jOOQ keeps no source positions. */
-internal fun List<MatchResult>.keyOffsets(): Map<String, List<Int>> =
+/** Where the constraints of a kept statement are written, by first keyword: jOOQ keeps no source positions. */
+internal fun List<MatchResult>.constraintOffsets(): Map<String, List<Int>> =
     commaSeparated()
         .flatMap { element ->
             val constraint = element.constraintElement()
@@ -15,12 +15,12 @@ internal fun List<MatchResult>.keyOffsets(): Map<String, List<Int>> =
                 element
                     .topLevel(1)
                     .mapNotNull { index ->
-                        columnKeys[element.word(index)]?.let { it to element[index].range.first }
+                        inlineConstraints[element.word(index)]?.let { it to element[index].range.first }
                     }.toList()
             }
         }.groupBy({ it.first }, { it.second })
 
-private val columnKeys = mapOf("PRIMARY" to "PRIMARY", "UNIQUE" to "UNIQUE", "REFERENCES" to "FOREIGN")
+private val inlineConstraints = listOf("PRIMARY", "UNIQUE", "CHECK").associateWith { it } + ("REFERENCES" to "FOREIGN")
 
 /** The source offset of each constraint, or of its statement when the constraint cannot be located. */
 internal class ConstraintOffsets {
@@ -34,7 +34,7 @@ internal class ConstraintOffsets {
     ) {
         for ((keyword, group) in constraints.groupBy { it.kind().substringBefore(' ') }) {
             // A count mismatch makes positional matching unsafe.
-            val located = statement.keyOffsets[keyword]?.takeIf { it.size == group.size }
+            val located = statement.constraintOffsets[keyword]?.takeIf { it.size == group.size }
             group.forEachIndexed { index, constraint -> offsets[constraint] = located?.get(index) ?: statement.offset }
         }
     }

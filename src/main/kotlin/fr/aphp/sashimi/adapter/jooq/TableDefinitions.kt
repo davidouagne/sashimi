@@ -28,14 +28,14 @@ internal sealed interface TableResolution {
 }
 
 /**
- * Collects the `CREATE TABLE` declarations, folds `ALTER TABLE … ADD` constraints into the
- * preceding one, retaining CREATE order, and resolves table names against the declarations
+ * Collects the `CREATE TABLE` declarations, folds the columns and constraints of `ALTER TABLE … ADD`
+ * into the preceding one, retaining CREATE order, and resolves table names against the declarations
  * known so far. Unique indexes are placed last, once the whole file is read. [skipped] grows as the
  * file is read: it names the tables that the file creates but that cannot be transcribed.
  */
 internal class TableDefinitions(
     private val skipped: Set<Name>,
-    private val lose: (offset: Int, message: String) -> Unit,
+    private val script: DdlScript,
     private val debug: (String) -> Unit,
 ) {
     private val declarations = mutableListOf<QOM.CreateTable>()
@@ -54,6 +54,19 @@ internal class TableDefinitions(
     )
 
     private val indexes = mutableListOf<UniqueIndex>()
+
+    /** A column that an ALTER TABLE adds: its [field] as jOOQ reads it, and its [declaration] in the file. */
+    private class ColumnAddition(
+        val field: TableField<*, *>,
+        val declaration: AddedColumn,
+    )
+
+    /** What an ALTER TABLE or a unique index adds to a table: [columns] first, whatever the order in the statement. */
+    private class Additions(
+        val constraints: List<Constraint>,
+        val offset: Int,
+        val columns: List<ColumnAddition> = emptyList(),
+    )
 
     // One name may be resolved from several statements: log each successful outcome once.
     private val reported = mutableSetOf<String>()
@@ -89,7 +102,11 @@ internal class TableDefinitions(
             when {
                 statement.role == DdlScript.Role.UNIQUE_INDEX ->
                     indexes.add(UniqueIndex(name, constraints, statement.offset))
-                constraints.isNotEmpty() -> append(name, constraints, statement.offset)
+                else -> {
+                    // The first column only makes the statement readable, see DdlScript.
+                    val columns = definition.columns().drop(1).zip(statement.addedColumns, ::ColumnAddition)
+                    append(name, Additions(constraints, statement.offset, columns))
+                }
             }
         }
     }
@@ -111,14 +128,14 @@ internal class TableDefinitions(
                     constraints.any { table.hasKeyOn(it.localColumns()) } ->
                         debug("CREATE UNIQUE INDEX $label only backs a key of '$target'")
                     constraints.any { table.hasUniqueNamed(it) } ->
-                        lose(
+                        script.lose(
                             index.offset,
                             "CREATE UNIQUE INDEX $label skipped: '$target' has another UNIQUE of that name",
                         )
-                    else -> append(name, constraints, index.offset)
+                    else -> append(name, Additions(constraints, index.offset))
                 }
             } else if (resolution is TableResolution.Missing && name !in skipped) {
-                lose(index.offset, "CREATE UNIQUE INDEX $label skipped: no CREATE TABLE for '$target'")
+                script.lose(index.offset, "CREATE UNIQUE INDEX $label skipped: no CREATE TABLE for '$target'")
             }
         }
     }
@@ -171,7 +188,7 @@ internal class TableDefinitions(
 
             else -> {
                 val names = candidates.joinToString { it.unquotedName().toString() }
-                if (offset != null) lose(offset, "table name '${name.unquotedName()}' is ambiguous: $names")
+                if (offset != null) script.lose(offset, "table name '${name.unquotedName()}' is ambiguous: $names")
                 TableResolution.Ambiguous(name)
             }
         }
@@ -179,28 +196,31 @@ internal class TableDefinitions(
 
     private fun append(
         name: Name,
-        constraints: List<Constraint>,
-        offset: Int,
+        additions: Additions,
     ) {
+        val index = additionTarget(name, additions) ?: return
         val target = name.unquotedName().toString()
-        val index =
-            when (val resolution = resolve(name, offset)) {
-                is TableResolution.Declared -> latestIndex.getValue(resolution.name)
-                is TableResolution.Ambiguous -> return
-                is TableResolution.Missing -> {
-                    val labels = constraints.joinToString { it.label() }
-                    lose(offset, "ALTER TABLE '$target' skipped: no preceding CREATE TABLE for $labels")
-                    return
-                }
-            }
         val table = declarations[index]
         val elements = table.`$tableElements`().toMutableList()
-        val columns = table.columnNames()
+        val columns = table.columnNames().toMutableSet()
+        val (added, repeated) = additions.columns.partition { columns.add(it.field.name) }
+        elements.addAll(added.map { it.field })
+        for (column in repeated) {
+            val declaration = column.declaration
+            script.forgetLossesOf(declaration)
+            val message = "Table '$target': column ${column.field.name} skipped: already declared"
+            if (!declaration.isConditional) script.lose(declaration.range.first, message)
+        }
+        // A repeated column takes its inline constraints with it.
+        val constraints =
+            additions.constraints.filterNot { constraint ->
+                repeated.any { offsets[constraint] in it.declaration.range }
+            }
         for (constraint in constraints) {
             if (rejectsUnknownColumns(target, columns, constraint)) continue
             if (constraint is QOM.PrimaryKey && elements.any { it is QOM.PrimaryKey }) {
                 val message = "Table '$target' already has a primary key, skipping ${constraint.label()}"
-                lose(offsets[constraint], message)
+                script.lose(offsets[constraint], message)
             } else {
                 elements.add(constraint)
             }
@@ -208,8 +228,21 @@ internal class TableDefinitions(
         declarations[index] = table.`$tableElements`(elements)
     }
 
-    private fun QOM.CreateTable.columnNames(): Set<String> =
-        `$tableElements`().filterIsInstance<TableField<*, *>>().mapTo(mutableSetOf()) { it.name }
+    /** Index of the declaration that [name] refers to, or null after reporting that [additions] are lost. */
+    private fun additionTarget(
+        name: Name,
+        additions: Additions,
+    ): Int? {
+        val resolution = resolve(name, additions.offset)
+        if (resolution is TableResolution.Declared) return latestIndex.getValue(resolution.name)
+        for (column in additions.columns) script.forgetLossesOf(column.declaration)
+        if (resolution is TableResolution.Missing) {
+            val labels = additions.columns.map { it.field.name } + additions.constraints.map { it.label() }
+            val message = "no preceding CREATE TABLE for ${labels.joinToString()}"
+            script.lose(additions.offset, "ALTER TABLE '${name.unquotedName()}' skipped: $message")
+        }
+        return null
+    }
 
     /** Reports a loss and returns true when [constraint] names a local column that [columns] does not declare. */
     private fun rejectsUnknownColumns(
@@ -221,10 +254,14 @@ internal class TableDefinitions(
         if (unknown.isEmpty()) return false
         val noun = if (unknown.size == 1) "column" else "columns"
         val message = "Table '$table': ${constraint.description()} skipped: unknown $noun ${unknown.joinToString()}"
-        lose(offsets[constraint], message)
+        script.lose(offsets[constraint], message)
         return true
     }
 }
+
+private fun QOM.CreateTable.columns(): List<TableField<*, *>> = `$tableElements`().filterIsInstance<TableField<*, *>>()
+
+private fun QOM.CreateTable.columnNames(): Set<String> = columns().mapTo(mutableSetOf()) { it.name }
 
 private fun QOM.CreateTable.hasUniqueNamed(index: Constraint): Boolean {
     val names = `$tableElements`().filterIsInstance<QOM.UniqueKey>().map { it.declaredName() }

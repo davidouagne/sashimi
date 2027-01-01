@@ -37,4 +37,16 @@ Characteristics: #can-be-target
 * oldCode 0..1 string "Column OLD_CODE of table HOSPITAL.BED"
 * oldCode ^maxLength = 10
 * oldCode ^definition = "Column OLD_CODE of table HOSPITAL.BED."
+* floor 0..1 BackboneElement "Floor number"
+* floor ^definition = "Floor number"
+* floor.precision 1..1 integer "Numeric precision"
+* floor.precision = 2
+* floor.precision ^definition = "Numeric precision of column FLOOR."
+* floor.fk1 1..1 BackboneElement "Foreign key to HospitalFloor"
+* floor.fk1 ^definition = "Foreign key from column FLOOR to table HOSPITAL.FLOOR."
+* floor.fk1.reference 1..1 Reference(HospitalFloor) "Referenced row of HOSPITAL.FLOOR"
+* floor.fk1.reference ^definition = "Row of the referenced table HOSPITAL.FLOOR."
+* floor.fk1.targetColumn 1..1 string "Target column in HOSPITAL.FLOOR"
+* floor.fk1.targetColumn = "floorId"
+* floor.fk1.targetColumn ^definition = "Column of the referenced table HOSPITAL.FLOOR that column FLOOR references."
 

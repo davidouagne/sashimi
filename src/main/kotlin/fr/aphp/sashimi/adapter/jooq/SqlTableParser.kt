@@ -65,13 +65,14 @@ class SqlTableParser : DdlParser {
         val script = DdlScript(sql, dialect, sourceDialect) { !isOracle || parser.canReadCondition(it) }
         var skipped = false
         val skippedTables = mutableSetOf<Name>()
-        val definitions = TableDefinitions(skippedTables, script::lose, log::debug)
+        val definitions = TableDefinitions(skippedTables, script, log::debug)
         val comments = SqlComments()
         script.losses.mapNotNullTo(skippedTables) { loss -> loss.table?.let(parser::parseName) }
         for (statement in script.statements) {
             val parsed =
                 parser.tryParse(statement.sql).getOrElse { error ->
                     logSkipped(sql, statement, error)
+                    statement.addedColumns.forEach(script::forgetLossesOf)
                     skipped = true
                     val table = statement.table.takeIf { statement.role == DdlScript.Role.TABLE }
                     table?.let { skippedTables.add(parser.parseName(it)) }

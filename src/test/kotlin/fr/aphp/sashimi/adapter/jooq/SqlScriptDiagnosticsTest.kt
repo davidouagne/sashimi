@@ -195,29 +195,6 @@ class SqlScriptDiagnosticsTest {
     }
 
     @Test
-    fun `a key on a column added by ALTER is skipped because the column is not kept`() {
-        val sql =
-            """
-            CREATE TABLE T (A INT);
-            ALTER TABLE T ADD EXTRA INT;
-            ALTER TABLE T ADD UNIQUE (EXTRA);
-            """.trimIndent()
-        val warnings =
-            logMessages(Level.WARNING) {
-                val table = parser.parse(sql).single()
-                assertEquals(listOf("A"), table.columns.map { it.name })
-                assertTrue(table.uniqueKeys.isEmpty())
-            }
-        assertEquals(
-            listOf(
-                "Knowledge Loss at [2:15]: ALTER TABLE T ADD EXTRA is not transcribed",
-                "Knowledge Loss at [3:19]: Table 'T': UNIQUE skipped: unknown column EXTRA",
-            ),
-            warnings,
-        )
-    }
-
-    @Test
     fun `conditional ALTER warns once for the actual missing table`() {
         val sql = "ALTER TABLE IF EXISTS t ADD UNIQUE (x), ADD UNIQUE (y);"
         val warnings =

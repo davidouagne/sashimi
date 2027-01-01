@@ -43,9 +43,6 @@ class KnowledgeLossTest {
 
     @Test
     fun `each ALTER TABLE action that changes Data Knowledge is a loss`() {
-        assertActions("ADD C INT", "[2:15]: ALTER TABLE T ADD C")
-        assertActions("ADD COLUMN IF NOT EXISTS C INT", "[2:15]: ALTER TABLE T ADD COLUMN C")
-        assertActions("ADD (C INT, D INT)", "[2:20]: ALTER TABLE T ADD C", "[2:27]: ALTER TABLE T ADD D")
         assertActions("MODIFY (\"A\" NOT NULL ENABLE)", "[2:23]: ALTER TABLE T MODIFY \"A\"")
         assertActions("DROP COLUMN A CASCADE", "[2:15]: ALTER TABLE T DROP COLUMN A")
         assertActions("DROP PRIMARY KEY", "[2:15]: ALTER TABLE T DROP PRIMARY KEY")
@@ -61,14 +58,14 @@ class KnowledgeLossTest {
     }
 
     @Test
-    fun `ALTER TABLE actions without a separator are all reported`() {
+    fun `ALTER TABLE actions that follow another one without a comma are reported`() {
         assertActions(
             "ADD (C INT) MODIFY (A NOT NULL) DROP COLUMN B",
-            "[2:20]: ALTER TABLE T ADD C",
             "[2:35]: ALTER TABLE T MODIFY A",
             "[2:47]: ALTER TABLE T DROP COLUMN B",
         )
         assertActions("ADD UNIQUE (A) ADD UNIQUE (B)", "[2:30]: ALTER TABLE T ADD UNIQUE")
+        assertActions("ADD UNIQUE (A) ADD C INT", "[2:30]: ALTER TABLE T ADD C")
         assertActions(
             "PCTFREE 10 ADD CONSTRAINT U UNIQUE (A)",
             "[2:26]: ALTER TABLE T ADD CONSTRAINT U",
@@ -97,12 +94,13 @@ class KnowledgeLossTest {
 
     @Test
     fun `a constraint added next to a lost action is kept`() {
-        val outcome = parse("CREATE TABLE T (A INT);\nALTER TABLE T ADD C INT,\n  ADD PRIMARY KEY (A), DROP COLUMN B;")
+        val actions = "MODIFY A INT,\n  ADD PRIMARY KEY (A), DROP COLUMN B"
+        val outcome = parse("CREATE TABLE T (A INT);\nALTER TABLE T $actions;")
         val table = outcome.result.tables.single()
         assertEquals(setOf("A"), table.primaryKeyColumns)
         assertEquals(
             listOf(
-                "[2:15]: ALTER TABLE T ADD C is not transcribed",
+                "[2:15]: ALTER TABLE T MODIFY A is not transcribed",
                 "[3:24]: ALTER TABLE T DROP COLUMN B is not transcribed",
             ),
             outcome.losses,
