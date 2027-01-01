@@ -1,12 +1,14 @@
 package fr.aphp.sashimi.adapter.jooq
 
+import fr.aphp.sashimi.domain.sql.SourceDialect
+
 /**
  * Keeps the Data Knowledge of the columns and constraints of [table] (ADR-0008). The rest is blanked in
  * [source], so jOOQ offsets still refer to the original input, and recorded in [ignored] or [losses].
  */
 internal class TableElements(
     private val table: String,
-    private val isOracle: Boolean,
+    private val dialect: SourceDialect,
     private val source: StringBuilder,
     private val ignored: MutableSet<String>,
     private val losses: MutableList<DdlScript.Loss>,
@@ -94,11 +96,12 @@ internal class TableElements(
     }
 
     private fun List<MatchResult>.retainColumn(): List<MatchResult> {
-        val typeEnd = typeEnd(1)
+        val typeEnd = typeEnd(1, dialect)
         val column = "$table.${first().value}"
-        for (change in if (isOracle) subList(1, typeEnd).oracleTypeChanges(column) else emptyList()) {
+        for (change in subList(1, typeEnd).typeChanges(dialect, column)) {
             change.text?.let { insertions.add(Insertion(change.start.range.first, it)) }
             change.lost?.let { lose(change.start, it) }
+            change.ignored?.let(ignored::add)
         }
         val retained = subList(0, typeEnd).toMutableList()
         val dropped = mutableListOf<List<MatchResult>>()

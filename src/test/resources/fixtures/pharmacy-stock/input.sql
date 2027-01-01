@@ -1,0 +1,20 @@
+CREATE TABLE `pharmacy_stock` (
+  `id` SERIAL,
+  `drug_id` INT(10) UNSIGNED NOT NULL,
+  `ward_number` SMALLINT(5) UNSIGNED ZEROFILL NOT NULL,
+  `shelf` TINYINT UNSIGNED DEFAULT NULL,
+  `box_count` MEDIUMINT(8) UNSIGNED NOT NULL DEFAULT '0',
+  `unit_count` INT UNSIGNED NOT NULL,
+  `barcode` BIGINT(20) UNSIGNED,
+  `legacy_code` INT8(20),
+  `balance` INT SIGNED,
+  `movement_id` BIGINT SIGNED,
+  `unit_price` DECIMAL(5,2) UNSIGNED,
+  `dose` FLOAT UNSIGNED,
+  `volume` DOUBLE UNSIGNED,
+  PRIMARY KEY (`id`),
+  KEY `idx_drug` (`drug_id`),
+  CONSTRAINT `fk_stock_drug` FOREIGN KEY (`drug_id`) REFERENCES `drug` (`id`),
+  CONSTRAINT `chk_unit_count` CHECK (`unit_count` >= `box_count`),
+  CONSTRAINT `chk_unit_price` CHECK (`unit_price` > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

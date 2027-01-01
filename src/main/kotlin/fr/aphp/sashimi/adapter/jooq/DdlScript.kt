@@ -1,5 +1,6 @@
 package fr.aphp.sashimi.adapter.jooq
 
+import fr.aphp.sashimi.domain.sql.SourceDialect
 import org.jooq.SQLDialect
 
 /**
@@ -10,7 +11,7 @@ import org.jooq.SQLDialect
 internal class DdlScript(
     private val originalSql: String,
     dialect: SQLDialect,
-    private val isOracle: Boolean,
+    private val sourceDialect: SourceDialect,
     private val isReadableCheck: (String) -> Boolean,
 ) {
     /** What a kept statement brings to the tables. */
@@ -147,7 +148,7 @@ internal class DdlScript(
         var end = tokens.last().range.last + 1
         // Without a column list, jOOQ gets the statement as it is.
         if (table != null && closing != null) {
-            val elements = TableElements(table.name, isOracle, source, physicalDetails, losses)
+            val elements = TableElements(table.name, sourceDialect, source, physicalDetails, losses)
             kept = elements.retainColumnList(tokens.subList(opening + 1, closing))
             elements.dropAttributes(tokens.subList(closing + 1, tokens.size))
             end = tokens[closing].range.last + 1
@@ -186,7 +187,7 @@ internal class DdlScript(
         }
         val additions = actions.mapNotNull { it.constraint }
         if (additions.isEmpty()) return
-        val elements = TableElements(table.name, isOracle, source, physicalDetails, losses)
+        val elements = TableElements(table.name, sourceDialect, source, physicalDetails, losses)
         val kept = elements.retainConstraints(body, additions)
         val checks = kept.captureChecks(originalSql, source, isReadableCheck)
         val start = tokens.first().range.first

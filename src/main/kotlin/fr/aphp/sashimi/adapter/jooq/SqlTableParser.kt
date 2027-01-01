@@ -61,7 +61,8 @@ class SqlTableParser : DdlParser {
                 }
 
         val parser = DSL.using(dialect).parser()
-        val script = DdlScript(sql, dialect, isOracle) { !isOracle || parser.canReadCondition(it) }
+        val sourceDialect = dialect.sourceDialect(isOracle)
+        val script = DdlScript(sql, dialect, sourceDialect) { !isOracle || parser.canReadCondition(it) }
         var skipped = false
         val skippedTables = mutableSetOf<Name>()
         val definitions = TableDefinitions(skippedTables, script::lose, log::debug)
@@ -92,7 +93,6 @@ class SqlTableParser : DdlParser {
         definitions.placeIndexes()
 
         comments.resolveTables(definitions)
-        val sourceDialect = dialect.sourceDialect(isOracle)
         val tables = definitions.tables.map { definitions.toSqlTable(it, comments, sourceDialect) }
         comments.warnUnused(skippedTables, script::lose)
         reportDropped(sql, script)
@@ -182,19 +182,21 @@ class SqlTableParser : DdlParser {
                 .filterIsInstance<QOM.ForeignKey>()
                 .map { toSqlForeignKey(it, table.qualifiedName, commentOf(it)) }
 
-        val uniqueKeys = elements.filterIsInstance<QOM.UniqueKey>().map { it.toSqlUniqueKey(commentOf(it)) }
+        val declaredKeys = elements.filterIsInstance<QOM.UniqueKey>().map { it.toSqlUniqueKey(commentOf(it)) }
+        val serials = fields.filter { dialect == SourceDialect.MYSQL && it.dataType.isMySqlSerial() }
 
         val columns: List<SqlColumn> =
             fields.map { field ->
                 val columnName = table.qualifiedName.append(field.qualifiedName)
-                val typeName = field.dataType.typeName.uppercase()
+                val dataType = if (field in serials) mySqlSerial else field.dataType
+                val typeName = dataType.typeName.uppercase()
                 SqlColumn(
                     name = field.name,
                     sqlType = if (dialect == SourceDialect.ORACLE) typeName.standardTypeName() else typeName,
-                    length = field.dataType.length(),
-                    precision = field.dataType.precision(),
-                    scale = field.dataType.scale(),
-                    nullable = field.dataType.nullability().nullable(),
+                    length = dataType.length(),
+                    precision = dataType.precision(),
+                    scale = dataType.scale(),
+                    nullable = dataType.nullability().nullable(),
                     comment = comments.attachToColumn(columnName),
                 )
             }
@@ -206,7 +208,7 @@ class SqlTableParser : DdlParser {
             primaryKeyColumns = primaryKeyColumns,
             primaryKeyComment = elements.filterIsInstance<QOM.PrimaryKey>().firstNotNullOfOrNull(commentOf),
             foreignKeys = foreignKeys,
-            uniqueKeys = uniqueKeys,
+            uniqueKeys = declaredKeys + serials.serialKeys(declaredKeys, primaryKeyColumns),
             uniqueExpressions =
                 expressions.map { SqlUniqueExpression(it.name.ifBlank { null }, sourceOf(it)?.text.orEmpty()) },
             checks = checks.map { toSqlCheck(it, commentOf(it)) },
