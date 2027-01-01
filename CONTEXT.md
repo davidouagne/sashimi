@@ -8,14 +8,14 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
   _Avoid_: metadata, schema information
 - **Physical Detail**: what a DDL says about storage or operations rather than about the data: tablespaces, storage parameters, logging, partitions, non-unique indexes, constraint states, grants. Sashimi discards it without treating it as a loss, and lists the distinct kinds once per file.
   _Avoid_: IT information, physical clause
-- **Knowledge Loss**: a piece of Data Knowledge present in the DDL that Sashimi cannot carry into a Logical Model, such as a virtual column's expression, a type's byte/char semantics, a column changed by `ALTER TABLE` or a key on an undeclared column. Each occurrence is reported with its line and column, except a column in several Unique Keys, which only the mapping to FHIR detects.
+- **Knowledge Loss**: a piece of Data Knowledge present in the DDL that Sashimi cannot carry into a Logical Model, such as a virtual column's expression, a type's byte/char semantics, the `UNSIGNED` of a MySQL number, a column changed by `ALTER TABLE` or a key on an undeclared column. Each occurrence is reported with its line and column, except a column in several Unique Keys, which only the mapping to FHIR detects.
 - **Dialect Normalization**: the rewriting of a DDL into standard SQL that keeps only Data Knowledge, so that a dialect the parser does not support can still be transcribed.
   _Avoid_: preprocessing, cleaning
 
 ## SQL-side vocabulary
 
 - **Schema**: the namespace that qualifies a SQL Table. Optional: an unqualified table has no Schema.
-- **SQL dialect** is the source database dialect selected with `--dialect`. Sashimi uses the same jOOQ parse dialect (`DEFAULT`) for `ORACLE` and `DEFAULT`. Each SQL Table records the dialect it was read in: for `ORACLE`, types keep their Oracle meaning (`DATE` includes a time, `RAW` is binary, a type without a standard equivalent is text) and an empty string literal is NULL; for `MYSQL`, string comparisons depend on collation, so CHECK constraints comparing strings stay documentary.
+- **SQL dialect** is the source database dialect selected with `--dialect`. Sashimi uses the same jOOQ parse dialect (`DEFAULT`) for `ORACLE` and `DEFAULT`. Each SQL Table records the dialect it was read in: for `ORACLE`, types keep their Oracle meaning (`DATE` includes a time, `RAW` is binary, a type without a standard equivalent is text) and an empty string literal is NULL; for `MYSQL`, `SERIAL` is a `BIGINT UNSIGNED`, `ZEROFILL` implies `UNSIGNED`, and string comparisons depend on collation, so CHECK constraints comparing strings stay documentary.
 - **SQL Table**: identified by its optional Schema and its name; holds SQL Columns and constraints declared by `CREATE TABLE`. Foreign Keys, comments and ALTER statements name it through Table Name Resolution. Later `ALTER TABLE … ADD` statements can add a Primary Key, Foreign Keys, Unique Keys and Check Constraints in file order. A table may carry a comment (`COMMENT ON TABLE`). When several comments target the same table or column, the first one wins; a comment that matches nothing or repeats a target is a Knowledge Loss.
 - **Table Name Resolution**: how a table name in a Foreign Key, an `ALTER TABLE … ADD`, a `CREATE UNIQUE INDEX` or a `COMMENT ON` finds its SQL Table. An unqualified Foreign Key target names the SQL Table of that name in the referencing table's Schema, if there is one. Otherwise an exact match wins. Otherwise, when one of the two names has no Schema, a unique SQL Table with the same last name part matches (`T` ↔ `S.T`); two explicit Schemas never match. Several matches make the name ambiguous, which is a Knowledge Loss wherever the name is used: the report lists the candidates, the name stays as written and no Stub Logical Model is built for it. An ALTER resolves against the SQL Tables declared before it in the file; Foreign Keys, unique indexes and comments resolve against the whole file.
 - **SQL Column**: one column of a SQL Table — a name, a SQL type (with optional length/precision/scale), a nullability, and an optional column-level comment (`COMMENT ON COLUMN`).
@@ -64,14 +64,16 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 |---|---|
 | `VARCHAR`, `CHAR`, `CLOB`, `TEXT` and their variants | `string` |
 | `BOOLEAN` | `boolean` |
-| `INTEGER`, `SMALLINT`, `TINYINT` | `integer` |
+| `INTEGER`, `SMALLINT`, `TINYINT`, and MySQL's `MEDIUMINT` | `integer` |
+| `TINYINT`, `SMALLINT` or `MEDIUMINT` `UNSIGNED` | `integer` |
+| `INTEGER` or `BIGINT` `UNSIGNED`, and MySQL's `SERIAL` | `decimal`, because their values can exceed the 32 signed bits of an `integer` |
 | `NUMBER`, `NUMERIC`, `DECIMAL`, `FLOAT`, `REAL`, `DOUBLE` | `decimal`, even with a scale of 0 |
 | `BIGINT` | `decimal`, because an `integer` holds only 32 bits in FHIR R4 |
 | `DATE` | `dateTime` for Oracle, `date` for all other dialects |
 | `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` (`TIMESTAMPTZ`) | `dateTime` |
 | `UUID`, and `RAW` outside Oracle | `uuid` |
 | `BLOB`, `BINARY`, `VARBINARY`, `BYTEA`, and Oracle's `RAW` | `base64Binary` |
-| `TIME`, with or without a time zone, `INTERVAL`, `JSON` and any other type, including MySQL's `UNSIGNED` integers | `string` |
+| `TIME`, with or without a time zone, `INTERVAL`, `JSON` and any other type | `string` |
 
 ### Element texts
 

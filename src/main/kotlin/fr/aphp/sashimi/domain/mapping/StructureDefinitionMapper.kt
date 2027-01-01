@@ -457,6 +457,7 @@ class StructureDefinitionMapper {
             "INTEGER", "INT", "INT4", "SMALLINT",
             "TINYINT", "INT2",
             "BINARY_INTEGER", "PLS_INTEGER",
+            "TINYINT UNSIGNED", "SMALLINT UNSIGNED",
             -> "integer"
 
             "NUMBER", "NUMERIC", "DECIMAL",
@@ -464,6 +465,8 @@ class StructureDefinitionMapper {
             "FLOAT8", "BINARY_FLOAT", "BINARY_DOUBLE",
             // FHIR R4 has no 64-bit integer.
             "BIGINT", "INT8",
+            // Their values can exceed the 32 signed bits of an integer.
+            "INT UNSIGNED", "INTEGER UNSIGNED", "BIGINT UNSIGNED",
             -> "decimal"
 
             "DATE" -> if (dateIncludesTime) "dateTime" else "date"

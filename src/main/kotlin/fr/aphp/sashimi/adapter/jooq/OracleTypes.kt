@@ -38,16 +38,6 @@ private val readableTypes =
         "VARCHAR2",
     )
 
-/**
- * A change to make at [start] so that jOOQ reads a type: the [text] to write there, if any, and what it [lost].
- * [text] never exceeds the type it replaces, so offsets are kept.
- */
-internal class TypeChange(
-    val start: MatchResult,
-    val text: String? = null,
-    val lost: String? = null,
-)
-
 /** What turns the Oracle type held by these tokens into a standard one. A type jOOQ reads needs no text. */
 internal fun List<MatchResult>.oracleTypeChanges(column: String): List<TypeChange> =
     when {

@@ -186,6 +186,19 @@ jOOQ's free edition has no Oracle parser, so the normalization also rewrites Ora
 | `TIMESTAMP(n) WITH LOCAL TIME ZONE` | `TIMESTAMP(n) WITH TIME ZONE`; `LOCAL` is a `Knowledge Loss` |
 | `XMLTYPE`, `SDO_GEOMETRY`, `LONG`, `BFILE`, `ROWID`, object types and any other | FHIR `string`; the type is a `Knowledge Loss` |
 
+### MySQL
+
+jOOQ rejects some number types of MySQL. With `MYSQL`, Sashimi reads them as follows:
+
+| MySQL type | Read as |
+|---|---|
+| `TINYINT`, `SMALLINT`, `MEDIUMINT` `UNSIGNED` | FHIR `integer`; `UNSIGNED` is a `Knowledge Loss` |
+| `INT`, `BIGINT` `UNSIGNED` | FHIR `decimal`, because an R4 `integer` holds only 32 signed bits; `UNSIGNED` is a `Knowledge Loss` |
+| `DECIMAL`, `FLOAT`, `DOUBLE` `UNSIGNED` | the type; `UNSIGNED` is a `Knowledge Loss` |
+| `ZEROFILL` | `UNSIGNED`, which it implies |
+| `SIGNED`, a display width such as `INT8(20)` | the type, without a loss |
+| `SERIAL` | `BIGINT UNSIGNED NOT NULL UNIQUE`; its identity and `UNSIGNED` are a `Knowledge Loss` |
+
 ## Reports and exit codes
 
 Sashimi reports what it drops on two levels. Neither changes the exit code:
