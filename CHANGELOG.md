@@ -1,5 +1,41 @@
 # Changelog
 
+## [2.0.0](https://github.com/davidouagne/sashimi/compare/v1.1.0...v2.0.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **parser:** the limits of some types have changed. With ORACLE, INTEGER, INT and SMALLINT become a decimal with a precision of 38. The maxLength of a binary column is now its length in base64. CHAR without a length has a maxLength of 1. Regenerate your models.
+* from 2.0.0 on, the shape of the generated FSH follows semantic versioning. It differs from 1.x for some DDL, for example with unique indexes or Oracle RAW columns, so regenerate your models and review the differences.
+* **parser:** the messages about dropped content have changed. Physical Details move from WARN to INFO, and "Discarded statements without Data Knowledge" is merged into "Ignored Physical Details". Warnings about comments, keys, indexes and ALTER TABLE now start with "Knowledge Loss at
+* **parser:** a clause Sashimi does not know inside a CREATE TABLE no longer causes exit code 1. It is dropped and listed in the "Ignored Physical Details" warning, formerly "Ignored Oracle physical clauses".
+* **parser:** statements Sashimi does not read no longer cause exit code 1, and CREATE TABLE AS SELECT is no longer transcribed. If a script relies on exit code 1 to detect them, check the "Knowledge Loss" warnings instead.
+
+### Features
+
+* **parser:** keep only Data Knowledge in CREATE TABLE ([5b794af](https://github.com/davidouagne/sashimi/commit/5b794afce79274b3ebfb63a3d94dff7c4bdd70b0))
+* **parser:** keep only statements that carry Data Knowledge ([1697083](https://github.com/davidouagne/sashimi/commit/16970832382d88ad53b0140e6388e61d425c65a9))
+* **parser:** keep Oracle CHECK conditions jOOQ cannot read ([a0dc143](https://github.com/davidouagne/sashimi/commit/a0dc1432a5a1d12660d646774ed858884a4b46ca)), refs [#162](https://github.com/davidouagne/sashimi/issues/162)
+* **parser:** read Oracle types with their standard meaning ([d9adc91](https://github.com/davidouagne/sashimi/commit/d9adc914f37708439e878793e8bc740a9b6880c5)), refs [#161](https://github.com/davidouagne/sashimi/issues/161)
+* **parser:** report each Knowledge Loss with its location ([1a7cf72](https://github.com/davidouagne/sashimi/commit/1a7cf7223da6081a245a2d3f64af2528b8a0dbf7))
+* **parser:** resolve foreign keys in their own schema first ([9c17909](https://github.com/davidouagne/sashimi/commit/9c179090c6a779d11ae6f2929f3fd958941667af)), refs [#158](https://github.com/davidouagne/sashimi/issues/158)
+* **parser:** transcribe the columns that ALTER TABLE adds ([0ec781d](https://github.com/davidouagne/sashimi/commit/0ec781dce096e592e358cd72af386edf65c7288b)), refs [#175](https://github.com/davidouagne/sashimi/issues/175)
+* transcribe unique indexes and constraint comments ([4e8de53](https://github.com/davidouagne/sashimi/commit/4e8de5314de4e48862db7fa40d4eb4503d0ad95c)), refs [#163](https://github.com/davidouagne/sashimi/issues/163)
+
+
+### Bug Fixes
+
+* **mapper:** map BIGINT to decimal instead of integer64 ([770a337](https://github.com/davidouagne/sashimi/commit/770a337bb7f5168fa3cf0ce51d23302e1ef7ec7f)), refs [#190](https://github.com/davidouagne/sashimi/issues/190)
+* **mapper:** map TIMESTAMP WITH TIME ZONE to dateTime ([672026c](https://github.com/davidouagne/sashimi/commit/672026c1f91add2eddc21a8f29cb343ce51c847c)), refs [#191](https://github.com/davidouagne/sashimi/issues/191)
+* **parser:** give BIGINT UNSIGNED a precision of 20 ([dcb7506](https://github.com/davidouagne/sashimi/commit/dcb75069d8a0a02f1ffc1c1f69332351893f5496)), refs [#196](https://github.com/davidouagne/sashimi/issues/196)
+* **parser:** read MySQL UNSIGNED types as numbers ([6dc142a](https://github.com/davidouagne/sashimi/commit/6dc142ace6cc01b015642054201931391d407ea4)), refs [#192](https://github.com/davidouagne/sashimi/issues/192)
+* **parser:** take the limits of each type from its database ([65f9ac1](https://github.com/davidouagne/sashimi/commit/65f9ac15af777282484aac4077f96784082698c5))
+
+
+### Documentation
+
+* guarantee the shape of the generated FSH from 2.0.0 ([bb7aa0d](https://github.com/davidouagne/sashimi/commit/bb7aa0d486918245ed06cbab035000fc366107aa))
+
 ## [1.1.0](https://github.com/davidouagne/sashimi/compare/v1.0.5...v1.1.0) (2026-12-21)
 
 
