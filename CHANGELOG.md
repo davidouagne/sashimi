@@ -3,6 +3,14 @@
 ## [2.0.1](https://github.com/davidouagne/sashimi/compare/v2.0.0...v2.0.1) (2027-01-01)
 
 
+### Regenerate your models
+
+This release corrects models that misstated their DDL. Regenerate the models of:
+
+* **tables with a unique index that contains the whole primary key, or a unique key whose columns are all mandatory.** This index no longer counts as a unique key. Its columns lose their `uniqueKeyName`, and the path of a column can change, for example from `validTo.value` to `validTo`. Update the instances and mappings that use it. If the index is on an expression or has a `WHERE` condition, its invariant disappears.
+* **tables with a primary key column that is not declared `NOT NULL`.** Its element is now mandatory (`1..1`). An instance without a value for this column was accepted until now and becomes invalid.
+
+
 ### Bug Fixes
 
 * **mapper:** make primary key columns mandatory ([867f411](https://github.com/davidouagne/sashimi/commit/867f4113cbd3825f2f2ca94c821bbc526daa67f4)), refs [#206](https://github.com/davidouagne/sashimi/issues/206)
