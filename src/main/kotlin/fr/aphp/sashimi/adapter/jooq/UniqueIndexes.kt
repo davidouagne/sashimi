@@ -19,10 +19,18 @@ internal fun List<MatchResult>.indexName(): String? {
  * True when these index keys are whole columns, possibly with a sort order, a collation or an operator class.
  * A column prefix, such as MySQL's `name(10)`, is an expression.
  */
-internal fun List<MatchResult>.areColumns(): Boolean =
-    commaSeparated().all { key ->
-        key.word(0) !in setOf("CASE", "NULL") && key.indices.all { key.isName(it) || it > 1 && key.word(it) == "." }
-    }
+internal fun List<MatchResult>.areColumns(): Boolean = commaSeparated().all { it.isColumn() }
+
+private fun List<MatchResult>.isColumn(): Boolean {
+    val hasOnlyNames = indices.all { isName(it) || it > 1 && word(it) == "." }
+    return hasOnlyNames && word(0) !in setOf("CASE", "NULL")
+}
+
+/** The names of the whole columns among these index keys. */
+internal fun List<MatchResult>.wholeColumns(): List<String> {
+    val columns = commaSeparated().filter { it.isColumn() }
+    return columns.map { it.first().value }
+}
 
 /** The tokens of index keys that name columns, and the commas between them. */
 internal fun List<MatchResult>.columnTokens(): List<MatchResult> =

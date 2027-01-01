@@ -20,7 +20,6 @@ import org.jooq.TableField
 import org.jooq.impl.DSL
 import org.jooq.impl.ParserException
 import org.jooq.impl.QOM
-import org.jooq.impl.QOM.IsNotNull
 import org.slf4j.LoggerFactory
 
 /**
@@ -80,7 +79,10 @@ class SqlTableParser : DdlParser {
                 }
             for (query in parsed.`$queries`()) {
                 when (query) {
-                    is QOM.CreateTable -> definitions.accept(query, statement)
+                    is QOM.CreateTable -> {
+                        val names = statement.wholeColumns.mapNotNull { parser.readName(it) }
+                        definitions.accept(query, statement, names)
+                    }
                     is QOM.CommentOn ->
                         comments.add(
                             query,
@@ -159,13 +161,6 @@ class SqlTableParser : DdlParser {
         val fields = elements.filterIsInstance<TableField<*, *>>()
         val checkConstraints = elements.filterIsInstance<QOM.Check>()
 
-        val notNullColumns: Set<String> =
-            checkConstraints
-                .map { it.`$condition`() }
-                .filterIsInstance<IsNotNull>()
-                .map { it.`$field`().name }
-                .toSet()
-
         val primaryKeyColumns: Set<String> =
             elements
                 .filterIsInstance<QOM.PrimaryKey>()
@@ -184,7 +179,7 @@ class SqlTableParser : DdlParser {
                 .map { toSqlForeignKey(it, table.qualifiedName, commentOf(it)) }
 
         val declaredKeys = elements.filterIsInstance<QOM.UniqueKey>().map { it.toSqlUniqueKey(commentOf(it)) }
-        val serials = fields.filter { dialect == SourceDialect.MYSQL && it.dataType.isMySqlSerial() }
+        val serials = ct.serialColumns(dialect)
 
         val columns: List<SqlColumn> =
             fields.map { field ->
@@ -213,7 +208,7 @@ class SqlTableParser : DdlParser {
             uniqueExpressions =
                 expressions.map { SqlUniqueExpression(it.name.ifBlank { null }, sourceOf(it)?.text.orEmpty()) },
             checks = checks.map { toSqlCheck(it, commentOf(it)) },
-            notNullColumns = notNullColumns,
+            notNullColumns = ct.notNullColumns(),
             dateIncludesTime = dialect == SourceDialect.ORACLE,
             sourceDialect = dialect,
         )
@@ -265,6 +260,9 @@ private fun String.locationOf(offset: Int): String {
 }
 
 private fun Parser.canReadCondition(sql: String): Boolean = attempt { parseCondition(sql) }.isSuccess
+
+/** The name as jOOQ folds it, or null if jOOQ rejects it. */
+private fun Parser.readName(sql: String): String? = attempt { parseName(sql) }.getOrNull()?.last()
 
 private fun Parser.tryParse(sql: String): Result<Queries> = attempt { parse(sql) }
 

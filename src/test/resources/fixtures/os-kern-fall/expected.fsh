@@ -142,9 +142,6 @@ Characteristics: #can-be-target
 * benid ^definition = "Column BENID of table OS_KERN.FALL."
 * mandantid 1..1 BackboneElement "Column MANDANTID of table OS_KERN.FALL"
 * mandantid ^definition = "Column MANDANTID of table OS_KERN.FALL."
-* mandantid.uniqueKeyName 1..1 string "Unique key name"
-* mandantid.uniqueKeyName = "UKIDX1_FALL"
-* mandantid.uniqueKeyName ^definition = "Name of the unique key constraint column MANDANTID belongs to."
 * mandantid.precision 1..1 integer "Numeric precision"
 * mandantid.precision = 38
 * mandantid.precision ^definition = "Numeric precision of column MANDANTID."
