@@ -307,7 +307,9 @@ A minor or patch release may still:
 
 - add elements or invariants that leave the existing ones unchanged, for example to transcribe what was a Knowledge Loss;
 - reword descriptions, such as `short` and `^definition`;
-- fix FSH that SUSHI rejects for FHIR R4, the version that Sashimi targets.
+- fix FSH that SUSHI rejects for FHIR R4, the version that Sashimi targets;
+- correct a model that misstates the DDL, for example a key that the DDL does not imply. The changelog
+  then says which models to regenerate.
 
 ## License
 
