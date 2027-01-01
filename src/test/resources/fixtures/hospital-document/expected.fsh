@@ -52,7 +52,7 @@ Characteristics: #can-be-target
 * scan 0..1 base64Binary "Column SCAN of table HOSPITAL.DOCUMENT"
 * scan ^definition = "Column SCAN of table HOSPITAL.DOCUMENT."
 * checksum 0..1 base64Binary "Column CHECKSUM of table HOSPITAL.DOCUMENT"
-* checksum ^maxLength = 32
+* checksum ^maxLength = 44
 * checksum ^definition = "Column CHECKSUM of table HOSPITAL.DOCUMENT."
 * oldScan 0..1 base64Binary "Column OLD_SCAN of table HOSPITAL.DOCUMENT"
 * oldScan ^definition = "Column OLD_SCAN of table HOSPITAL.DOCUMENT."

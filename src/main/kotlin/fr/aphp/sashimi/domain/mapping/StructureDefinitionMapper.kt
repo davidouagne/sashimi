@@ -419,7 +419,7 @@ class StructureDefinitionMapper {
             max = context.max
             addType(TypeRefComponent().apply { code = context.fhirType })
             text.applyTo(this)
-            column.length.takeIf { it > 0 }?.let { len -> maxLengthElement = IntegerType(len) }
+            maxLength(context.fhirType, column.length)?.let { maxLengthElement = IntegerType(it) }
         }
     }
 
@@ -475,7 +475,7 @@ class StructureDefinitionMapper {
 
             "UUID", "GUID", "RAW" -> "uuid"
             "BLOB", "BYTEA", "BINARY",
-            "VARBINARY", "LONG RAW",
+            "VARBINARY", "LONGVARBINARY",
             -> "base64Binary"
 
             "JSON", "JSONB" -> "string"
@@ -490,6 +490,26 @@ class StructureDefinitionMapper {
         lowercase()
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
+}
+
+private const val BASE64_BYTES = 3
+private const val BASE64_CHARACTERS = 4
+
+/**
+ * The maximum length of a [fhirType] in characters, for a column of [length]. A binary column counts bytes, and
+ * base64 writes each group of 3 bytes, even incomplete, as 4 characters.
+ */
+private fun maxLength(
+    fhirType: String,
+    length: Int,
+): Int? {
+    val characters =
+        when (fhirType) {
+            "string" -> length.toLong()
+            "base64Binary" -> (length + BASE64_BYTES - 1L) / BASE64_BYTES * BASE64_CHARACTERS
+            else -> 0
+        }
+    return characters.takeIf { it in 1..Int.MAX_VALUE }?.toInt()
 }
 
 /**

@@ -44,17 +44,19 @@ internal fun List<MatchResult>.oracleTypeChanges(column: String): List<TypeChang
         // A virtual column may have no type, and jOOQ rejects what is not a name.
         !isName(0) -> emptyList()
         word(0) == "LONG" && word(1) == "RAW" -> listOf(TypeChange(first(), text = replacement("BLOB")))
+        // Without a precision, they are NUMBER(38), like an INT, and not any NUMBER.
+        size == 1 && word(0) in setOf("DEC", "DECIMAL", "NUMERIC") -> listOf(TypeChange(first(), replacement("INT")))
         word(0) !in readableTypes || word(1) == "." -> listOf(unknownType(column))
         else -> indices.mapNotNull { lostSemantics(it, column) }
     }
 
-private fun List<MatchResult>.unknownType(column: String): TypeChange {
+internal fun List<MatchResult>.unknownType(column: String): TypeChange {
     val name = subList(0, nameEnd(0)).joinToString("") { it.value }
     return TypeChange(first(), replacement("CLOB"), "type $name of column $column is")
 }
 
 /** [type] padded over these tokens, or null if they are too short. The mapper reads such short names as text. */
-private fun List<MatchResult>.replacement(type: String): String? {
+internal fun List<MatchResult>.replacement(type: String): String? {
     val length = last().range.last + 1 - first().range.first
     return type.padEnd(length).takeIf { it.length == length }
 }
@@ -75,6 +77,3 @@ private fun List<MatchResult>.lostSemantics(
         else -> null
     }
 }
-
-/** RAW is accepted by jOOQ, but its standard name is too long to be written in its place. */
-internal fun String.standardTypeName(): String = if (this == "RAW") "VARBINARY" else this

@@ -1,0 +1,88 @@
+# https://dev.mysql.com/doc/refman/8.4/en/data-types.html
+TINYINT                       -> integer p3
+TINYINT(1)                    -> integer p3
+TINYINT UNSIGNED              -> integer p3
+INT1                          -> integer p3
+INT1 UNSIGNED                 -> integer p3
+SMALLINT                      -> integer p5
+SMALLINT UNSIGNED             -> integer p5
+INT2                          -> integer p5
+MEDIUMINT                     -> integer p7
+MEDIUMINT(9)                  -> integer p7
+MEDIUMINT SIGNED              -> integer p7
+MEDIUMINT UNSIGNED            -> integer p8
+MEDIUMINT(8) ZEROFILL         -> integer p8
+INT3                          -> integer p7
+INT3 UNSIGNED                 -> integer p8
+INT3(8) UNSIGNED              -> integer p8
+MIDDLEINT                     -> integer p7
+MIDDLEINT UNSIGNED            -> integer p8
+INT                           -> integer p10
+INTEGER(11)                   -> integer p10
+INT4                          -> integer p10
+INT UNSIGNED                  -> decimal p10
+BIGINT                        -> decimal p19
+INT8                          -> decimal p19
+BIGINT UNSIGNED               -> decimal p20
+INT8 UNSIGNED                 -> decimal p20
+SERIAL                        -> decimal p20
+BOOL                          -> boolean
+BOOLEAN                       -> boolean
+BIT                           -> string len1
+BIT(8)                        -> string len8
+DECIMAL                       -> decimal p10
+DECIMAL UNSIGNED              -> decimal p10
+DECIMAL(5)                    -> decimal p5
+DECIMAL(5,2)                  -> decimal p5 s2
+DECIMAL(65,30)                -> decimal p65 s30
+DEC                           -> decimal p10
+NUMERIC                       -> decimal p10
+NUMERIC(5,2)                  -> decimal p5 s2
+FIXED                         -> decimal p10
+FIXED(5,2)                    -> decimal p5 s2
+FIXED(5,2) UNSIGNED           -> decimal p5 s2
+FLOAT                         -> decimal
+FLOAT(7,4)                    -> decimal
+FLOAT4                        -> decimal
+FLOAT4 UNSIGNED               -> decimal
+FLOAT8                        -> decimal
+DOUBLE                        -> decimal
+DOUBLE PRECISION              -> decimal
+REAL                          -> decimal
+DATE                          -> date
+DATETIME                      -> dateTime
+DATETIME(3)                   -> dateTime p3
+TIMESTAMP(6)                  -> dateTime p6
+TIME                          -> string
+YEAR                          -> string
+YEAR(4)                       -> string len4
+CHAR                          -> string len1
+CHAR(5)                       -> string len5
+NCHAR(5)                      -> string len5
+NATIONAL CHARACTER(5)         -> string len5
+VARCHAR(5)                    -> string len5
+CHARACTER VARYING(5)          -> string len5
+NVARCHAR(5)                   -> string len5
+NATIONAL VARCHAR(5)           -> string len5
+NCHAR VARCHAR(5)              -> string len5
+TINYTEXT                      -> string len255
+TEXT                          -> string
+TEXT(100)                     -> string
+MEDIUMTEXT                    -> string len16777215
+LONGTEXT                      -> string
+LONG VARCHAR                  -> string
+BINARY                        -> base64Binary len4
+BINARY(16)                    -> base64Binary len24
+VARBINARY(5)                  -> base64Binary len8
+TINYBLOB                      -> base64Binary len340
+BLOB                          -> base64Binary
+BLOB(100)                     -> base64Binary
+MEDIUMBLOB                    -> base64Binary len22369620
+LONGBLOB                      -> base64Binary
+LONG VARBINARY                -> base64Binary
+ENUM('a','ccc')               -> string len3
+SET('a','b','cc')             -> string
+JSON                          -> string
+GEOMETRY                      -> string
+POINT                         -> string
+VECTOR(3)                     -> string

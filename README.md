@@ -185,6 +185,7 @@ jOOQ's free edition has no Oracle parser, so the normalization also rewrites Ora
 | Oracle type | Read as |
 |---|---|
 | `DATE` | FHIR `dateTime`, because it holds a time (`date` in the other dialects) |
+| `INTEGER`, `INT`, `SMALLINT`, and `DECIMAL` or `NUMERIC` without a precision | `NUMBER(38)`, so FHIR `decimal` |
 | `RAW(n)`, `LONG RAW` | `VARBINARY(n)`, `BLOB` |
 | `VARCHAR2(n BYTE)`, `VARCHAR2(n CHAR)` | the length `n`; the unit is a `Knowledge Loss` |
 | `FLOAT(n)`, `INTERVAL DAY(n) TO SECOND(m)` | the type; its precision is a `Knowledge Loss` |
@@ -202,7 +203,17 @@ jOOQ rejects some number types of MySQL. With `MYSQL`, Sashimi reads them as fol
 | `DECIMAL`, `FLOAT`, `DOUBLE` `UNSIGNED` | the type; `UNSIGNED` is a `Knowledge Loss` |
 | `ZEROFILL` | `UNSIGNED`, which it implies |
 | `SIGNED`, a display width such as `INT8(20)` | the type, without a loss |
+| `INT1`, `INT3`, `MIDDLEINT`, `FLOAT4`, `FIXED` | `TINYINT`, `MEDIUMINT`, `MEDIUMINT`, `FLOAT`, `DECIMAL` |
+| `ENUM`, `SET` | FHIR `string`; the allowed values are a `Knowledge Loss` |
 | `SERIAL` | `BIGINT UNSIGNED NOT NULL UNIQUE`; its identity and `UNSIGNED` are a `Knowledge Loss` |
+
+### Limits of the types
+
+The precision and maximum length in the FSH come from the documentation of each database, and accept every
+value of the column. [`src/test/resources/types`](src/test/resources/types) lists them for each dialect, so
+choose the `--dialect` of your database: an `INTEGER` has 10 digits in most of them, but 38 in Oracle. A
+binary length is given in base64 characters. In every dialect, `GEOMETRY` and `GEOGRAPHY` become FHIR `string`
+with a `Knowledge Loss`.
 
 ## Reports and exit codes
 

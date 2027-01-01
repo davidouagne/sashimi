@@ -51,7 +51,7 @@ Characteristics: #can-be-target
 * boxCount.value 1..1 integer "Value of column box_count"
 * boxCount.value ^definition = "Value of column box_count."
 * boxCount.precision 1..1 integer "Numeric precision"
-* boxCount.precision = 10
+* boxCount.precision = 8
 * boxCount.precision ^definition = "Numeric precision of column box_count."
 * unitCount 1..1 BackboneElement "Column unit_count of table pharmacy_stock"
 * unitCount ^definition = "Column unit_count of table pharmacy_stock."

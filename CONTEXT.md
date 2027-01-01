@@ -46,7 +46,7 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 | SQL Column                             | ElementDefinition (Backbone Element if it carries ≥1 structural fact below, else unwrapped) |
 | Name of the column                     | Element name in camel case, from the lowercase words of the name (`START_DATE` → `startDate`, `"mixedCase"` → `mixedcase`) |
 | Type of the column                     | FHIR type, see [SQL types](#sql-types)                 |
-| Length of a text or binary column      | `maxLength` of the element, or of its `.value`. A Foreign Key column has no `.value`, so its length is not kept |
+| Length of a text or binary column      | `maxLength` of the element, or of its `.value`, in characters: the length in base64 for a binary column, so 24 for `RAW(16)`. A Foreign Key column has no `.value`, so its length is not kept |
 | Comment on the column                  | Text of the element, see [Element texts](#element-texts)           |
 | SQL Column NOT NULL, identity or `SERIAL` column, or Not-Null-Forcing Column | ElementDefinition.min = 1, otherwise 0 |
 | SQL Column's own value, on a wrapped column | Backbone Element child `.value` — omitted for a Foreign Key column, whose `.fkN.reference` already carries the value |
@@ -55,7 +55,7 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 | Unique Key member                      | Backbone Element child `.uniqueKeyName: string` (the resolved constraint name; the first one, with a Knowledge Loss, if the column belongs to several) |
 | Uniqueness on an expression or on some rows | Documentary Invariant |
 | Comment on a constraint | Added to the definition of `.isPrimaryKey`, `.uniqueKeyName` or `.fkN`, or to the Invariant's description |
-| Numeric precision / scale              | Backbone Element children `.precision: integer` / `.scale: integer` (each present only if not 0). Integers get the default precision of their type, such as 10 for `INTEGER`, 19 for `BIGINT` and 20 for `BIGINT UNSIGNED` or MySQL's `SERIAL`, and `TIMESTAMP(3)` has a precision of 3 |
+| Numeric precision / scale              | Backbone Element children `.precision: integer` / `.scale: integer` (each present only if not 0). Integers get the default precision of their type, such as 10 for `INTEGER` (38 in Oracle), 7 for `MEDIUMINT`, 19 for `BIGINT` and 20 for `BIGINT UNSIGNED` or MySQL's `SERIAL`, and `TIMESTAMP(3)` has a precision of 3 |
 | Check Constraint                       | Enforced Invariant if translatable, otherwise Documentary Invariant |
 
 ### SQL types
@@ -64,16 +64,18 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 |---|---|
 | `VARCHAR`, `CHAR`, `CLOB`, `TEXT` and their variants | `string` |
 | `BOOLEAN` | `boolean` |
-| `INTEGER`, `SMALLINT`, `TINYINT`, and MySQL's `MEDIUMINT` | `integer` |
+| `INTEGER`, `SMALLINT`, `TINYINT`, and MySQL's `MEDIUMINT` | `integer`, but `decimal` for Oracle, which stores them as `NUMBER(38)` |
 | `TINYINT`, `SMALLINT` or `MEDIUMINT` `UNSIGNED` | `integer` |
 | `INTEGER` or `BIGINT` `UNSIGNED`, and MySQL's `SERIAL` | `decimal`, because their values can exceed the 32 signed bits of an `integer` |
 | `NUMBER`, `NUMERIC`, `DECIMAL`, `FLOAT`, `REAL`, `DOUBLE` | `decimal`, even with a scale of 0 |
 | `BIGINT` | `decimal`, because an `integer` holds only 32 bits in FHIR R4 |
 | `DATE` | `dateTime` for Oracle, `date` for all other dialects |
 | `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` (`TIMESTAMPTZ`) | `dateTime` |
-| `UUID`, and `RAW` outside Oracle | `uuid` |
-| `BLOB`, `BINARY`, `VARBINARY`, `BYTEA`, and Oracle's `RAW` | `base64Binary` |
+| `UUID`, and `RAW(16)` outside Oracle | `uuid` |
+| `BLOB`, `BINARY`, `VARBINARY`, `BYTEA`, and any other `RAW` | `base64Binary` |
 | `TIME`, with or without a time zone, `INTERVAL`, `JSON` and any other type | `string` |
+
+The expected FHIR type, precision, scale and maximum length of each SQL type are listed by dialect in [`src/test/resources/types`](src/test/resources/types), from the documentation of each database.
 
 ### Element texts
 

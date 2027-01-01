@@ -190,12 +190,12 @@ class SqlTableParser : DdlParser {
             fields.map { field ->
                 val columnName = table.qualifiedName.append(field.qualifiedName)
                 val dataType = if (field in serials) mySqlSerial else field.dataType
-                val typeName = dataType.typeName.uppercase()
+                val facts = dataType.factsIn(dialect)
                 SqlColumn(
                     name = field.name,
-                    sqlType = if (dialect == SourceDialect.ORACLE) typeName.standardTypeName() else typeName,
-                    length = dataType.length(),
-                    precision = dataType.actualPrecision(),
+                    sqlType = facts.name,
+                    length = facts.length,
+                    precision = facts.precision,
                     scale = dataType.scale(),
                     nullable = dataType.nullability().nullable(),
                     comment = comments.attachToColumn(columnName),

@@ -10,16 +10,17 @@ private val signs = setOf("SIGNED", "UNSIGNED", "ZEROFILL")
 /** Integers whose unsigned values exceed the 32 signed bits of their type. jOOQ must read them as unsigned. */
 private val int32Types = setOf("INT", "INTEGER", "INT4")
 private val int64Types = setOf("BIGINT", "INT8")
-private val integerTypes = int32Types + int64Types + setOf("TINYINT", "SMALLINT", "INT2", "MEDIUMINT")
+private val int24Types = setOf("MEDIUMINT", "MIDDLEINT", "INT3")
+private val integerTypes = int24Types + int32Types + int64Types + setOf("TINYINT", "INT1", "SMALLINT", "INT2")
+private val floatTypes = setOf("FLOAT", "FLOAT4", "FLOAT8", "DOUBLE", "REAL")
 private val numberTypes =
-    integerTypes + setOf("DECIMAL", "DEC", "NUMERIC", "FLOAT", "FLOAT8", "DOUBLE", "REAL")
+    integerTypes + floatTypes + setOf("DECIMAL", "DEC", "FIXED", "NUMERIC")
 
-/** Digits of 18446744073709551615, the largest 64-bit unsigned integer. */
-private const val UNSIGNED_INT64_PRECISION = 20
+/** Integers of 64 bits whose unsigned values have 20 digits. */
+private const val UNSIGNED_INT64 = "NUMERIC(20)"
 
-/** The precision of this type. In every dialect, jOOQ gives 19 to a BIGINT UNSIGNED, as to a signed BIGINT. */
-internal fun DataType<*>.actualPrecision(): Int =
-    if (typeName.equals("BIGINT UNSIGNED", ignoreCase = true)) UNSIGNED_INT64_PRECISION else precision()
+/** Types that only MySQL has, so that they are read in the same way without `MYSQL`. FLOAT4 needs no change. */
+internal val ownMySqlTypes = int24Types + setOf("INT1", "FIXED", "ENUM", "SET")
 
 /** What SERIAL stands for, besides a Unique Key. jOOQ reads it as an INT. */
 internal val mySqlSerial: DataType<*> = SQLDataType.BIGINTUNSIGNED.notNull()
@@ -51,9 +52,20 @@ internal fun List<MatchResult>.mySqlTypeChanges(column: String): List<TypeChange
     when (word(0)) {
         // See mySqlSerial for the type, and SqlTableParser for the Unique Key.
         "SERIAL" -> listOf(TypeChange(first(), lost = "IDENTITY and UNSIGNED of column $column are"))
-        in numberTypes -> displayWidth().map { it.blanked() } + signChanges(column)
+        // jOOQ measures a SET by its longest member, although a value can hold several.
+        "SET" -> listOf(TypeChange(first(), replacement("TEXT"), "allowed values of column $column are"))
+        "ENUM" -> listOf(TypeChange(first(), lost = "allowed values of column $column are"))
+        // BLOB(100) is the smallest type that holds 100 bytes: it may hold more.
+        "BLOB" -> drop(1).map { it.blanked() }
+        in numberTypes -> displayWidth().map { it.blanked() } + signChanges(column) + listOfNotNull(lostDigits(column))
         else -> emptyList()
     }
+
+/** FLOAT(7,4): jOOQ reads the type without its numbers. */
+private fun List<MatchResult>.lostDigits(column: String): TypeChange? {
+    val hasDigits = word(0) in floatTypes && any { it.value == "," }
+    return if (hasDigits) TypeChange(first { it.value == "(" }, lost = "precision of column $column is") else null
+}
 
 private fun List<MatchResult>.displayWidth() = if (word(0) in integerTypes) subList(1, groupEnd(1)) else emptyList()
 
@@ -62,9 +74,21 @@ private fun List<MatchResult>.signChanges(column: String): List<TypeChange> {
     // ZEROFILL implies UNSIGNED.
     val unsigned = options.firstOrNull { it.value.uppercase() != "SIGNED" }
     val changes = options.map { option -> signChange(option, isUnsigned = option === unsigned, column) }
-    // jOOQ rejects INT8 UNSIGNED, which is too short for BIGINT UNSIGNED. This comes last, to write over the blanks.
-    val isUnsignedInt64 = unsigned != null && word(0) in int64Types
-    return if (isUnsignedInt64) changes + TypeChange(first(), "NUMERIC($UNSIGNED_INT64_PRECISION)") else changes
+    // This comes last, to write over the blanks.
+    return changes + listOfNotNull(readableName(isUnsigned = unsigned != null)?.let { TypeChange(first(), it) })
+}
+
+/** What to write in place of a number type that jOOQ rejects or reads with the wrong precision, see TypeFacts. */
+private fun List<MatchResult>.readableName(isUnsigned: Boolean): String? {
+    val name =
+        when (word(0)) {
+            in int24Types -> if (isUnsigned) "UINT3" else "INT3"
+            // INT8 UNSIGNED is too short for BIGINT UNSIGNED.
+            in int64Types -> if (isUnsigned) UNSIGNED_INT64 else null
+            "FIXED" -> "DEC"
+            else -> null
+        }
+    return name?.padEnd(first().value.length)
 }
 
 private fun List<MatchResult>.signChange(
