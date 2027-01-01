@@ -99,6 +99,12 @@ class FshWriterTest {
                 "BOOLEAN" to "boolean",
                 "DATE" to "date",
                 "TIMESTAMP" to "dateTime",
+                "TIMESTAMP WITH TIME ZONE" to "dateTime",
+                "TIMESTAMP(3) WITH TIME ZONE" to "dateTime",
+                "TIMESTAMPTZ" to "dateTime",
+                "TIMESTAMPTZ(3)" to "dateTime",
+                "TIME" to "string",
+                "TIME WITH TIME ZONE" to "string",
             ).map { (sqlType, fhirType) ->
                 dynamicTest("$sqlType → $fhirType") {
                     val fsh = fsh("CREATE TABLE t (col $sqlType NOT NULL);")

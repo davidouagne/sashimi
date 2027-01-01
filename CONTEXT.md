@@ -68,10 +68,10 @@ Sashimi translates a **SQL Table** (a `CREATE TABLE` in a DDL file) into a FHIR 
 | `NUMBER`, `NUMERIC`, `DECIMAL`, `FLOAT`, `REAL`, `DOUBLE` | `decimal`, even with a scale of 0 |
 | `BIGINT` | `decimal`, because an `integer` holds only 32 bits in FHIR R4 |
 | `DATE` | `dateTime` for Oracle, `date` for all other dialects |
-| `TIMESTAMP` | `dateTime` |
+| `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` (`TIMESTAMPTZ`) | `dateTime` |
 | `UUID`, and `RAW` outside Oracle | `uuid` |
 | `BLOB`, `BINARY`, `VARBINARY`, `BYTEA`, and Oracle's `RAW` | `base64Binary` |
-| `TIMESTAMP WITH TIME ZONE`, `TIME`, `INTERVAL`, `JSON` and any other type, including MySQL's `UNSIGNED` integers | `string` |
+| `TIME`, with or without a time zone, `INTERVAL`, `JSON` and any other type, including MySQL's `UNSIGNED` integers | `string` |
 
 ### Element texts
 

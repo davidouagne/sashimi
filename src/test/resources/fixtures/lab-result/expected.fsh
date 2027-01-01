@@ -9,6 +9,7 @@ Description: "Laboratory result"
 Characteristics: #can-be-target
 
 * obeys result-sequence-check
+* obeys result-validation-check
 
 * id 1..1 BackboneElement "Column id of table lab.result"
 * id ^definition = "Column id of table lab.result."
@@ -58,10 +59,27 @@ Characteristics: #can-be-target
 * attempts.precision 1..1 integer "Numeric precision"
 * attempts.precision = 10
 * attempts.precision ^definition = "Numeric precision of column attempts."
+* measuredAt 0..1 dateTime "Column measured_at of table lab.result"
+* measuredAt ^definition = "Column measured_at of table lab.result."
+* validatedAt 0..1 BackboneElement "Column validated_at of table lab.result"
+* validatedAt ^definition = "Column validated_at of table lab.result."
+* validatedAt.value 0..1 dateTime "Value of column validated_at"
+* validatedAt.value ^definition = "Value of column validated_at."
+* validatedAt.precision 1..1 integer "Numeric precision"
+* validatedAt.precision = 3
+* validatedAt.precision ^definition = "Numeric precision of column validated_at."
+* dailyRun 0..1 string "Column daily_run of table lab.result"
+* dailyRun ^definition = "Column daily_run of table lab.result."
 
 
 Invariant: result-sequence-check
 Description: "sequence_number >= attempts"
 Expression: "(sequenceNumber.value >= attempts.value).empty() or (sequenceNumber.value >= attempts.value)"
+Severity: #error
+
+
+Invariant: result-validation-check
+Description: "validated_at >= measured_at"
+Expression: "(validatedAt.value >= measuredAt).empty() or (validatedAt.value >= measuredAt)"
 Severity: #error
 

@@ -23,6 +23,9 @@ class DocumentaryCheckTest {
             documentary("V LIKE 'x%'", "LIKE"),
             documentary("N IN (1, NULL)", "NULL literal"),
             documentary("D < TS", "incompatible types date and dateTime"),
+            documentary("D < TZ", "incompatible types date and dateTime"),
+            documentary("V = TZ", "incompatible types string and dateTime"),
+            documentary("TZ > TIMESTAMP '2020-01-01 00:00:00'", "unsupported literal"),
             documentary("C IN ('ABC', 'AB')", "CHAR(3) literal length"),
             documentary("NC = 'AB'", "literal length"),
             documentary("OTHER.N > 1", "unknown column"),
@@ -46,6 +49,7 @@ class DocumentaryCheckTest {
             """
             CREATE TABLE T (
                 N INT, P INT, V VARCHAR(10), C CHAR(3), NC NCHAR(3), D DATE, TS TIMESTAMP,
+                TZ TIMESTAMP WITH TIME ZONE,
                 FOREIGN KEY (P) REFERENCES OTHER(ID),
                 CONSTRAINT CK CHECK ($condition)
             );
